@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>SYCOPHANT</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#000; }
+  canvas { display:block; width:100vw; height:100vh; touch-action:none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+"use strict";
+// ============================================================
+// SYCOPHANT — a one-button game of two elephants
+// Hold = PSYCHOPHANT (float up, rainbow, calm)
+// Release = SICKOPHANT (fall down, stark B&W, frantic)
+// ============================================================
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, DPR;
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---------- Utility ----------
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const rand = (a, b) => a + Math.random() * (b - a);
+const TAU = Math.PI * 2;
+
+// ---------- Game state ----------
+const STATE = { MENU: 0, PLAY: 1, OVER: 2 };
+let state = STATE.MENU;
+
+let time = 0;
+let score = 0;
+let best = 0;
+let dist = 0;
+let speed = 280;
+let shake = 0;
+let flash = 0;
+let modeBlend = 0; // 0 = SICKO, 1 = PSYCH
+
+// ---------- Player ----------
+const player = {
+  x: 0, y: 0, vy: 0,
+  r: 22,
+  psych: false,
+  rot: 0,
+  blink: 0,
+  trail: [],
+};
+
+// ---------- Obstacles ----------
+// type: 'ring' (need PSYCH), 'tape' (need SICKO), 'mirror' (avoid always)
+let obstacles = [];
+let particles = [];
+let floatTexts = [];
+let spawnTimer = 0;
+let nextGap = 0;
+
+// ---------- Input ----------
+let holding = false;
+
+function press() {
+  if (state === STATE.MENU) { startGame(); return; }
+  if (state === STATE.OVER) { state = STATE.MENU; obstacles = []; particles = []; floatTexts = []; return; }
+  holding = true;
+}
+function release() { holding = false; }
+
+canvas.addEventListener('pointerdown', e => { e.preventDefault(); press(); });
+canvas.addEventListener('pointerup', e => { e.preventDefault(); release(); });
+canvas.addEventListener('pointercancel', e => { release(); });
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); if (!holding) press(); }
+});
+window.addEventListener('keyup', e => {
+  if (e.code === 'Space') { e.preventDefault(); release(); }
+});
+
+// ---------- Game flow ----------
+function startGame() {
+  state = STATE.PLAY;
+  score = 0; dist = 0; speed = 280;
+  obstacles = []; particles = []; floatTexts = [];
+  spawnTimer = 1.2; nextGap = 0;
+  player.x = W * 0.25;
+  player.y = H * 0.5;
+  player.vy = 0;
+  player.psych = false;
+  player.trail = [];
+  modeBlend = 0;
+  holding = false;
+  shake = 0; flash = 0;
+}
+
+function gameOver() {
+  state = STATE.OVER;
+  if (score > best) best = score;
+  shake = 20;
+  // burst of particles
+  for (let i = 0; i < 40; i++) {
+    particles.push({
+      x: player.x, y: player.y,
+      vx: rand(-200, 200), vy: rand(-300, 100),
+      life: rand(0.5, 1.2), max: 1.2,
+      size: rand(2, 6),
+      hue: player.psych ? rand(0, 360) : 0,
+      psych: player.psych,
+      kind: 'dot',
+    });
+  }
+}
+
+// ---------- Spawning ----------
+function spawnObstacle() {
+  const roll = Math.random();
+  let type;
+  if (roll < 0.38) type = 'ring';
+  else if (roll < 0.76) type = 'tape';
+  else type = 'mirror';
+
+  const gapY = rand(H * 0.2, H * 0.8);
+  const gapH = type === 'mirror' ? rand(120, 180) : rand(160, 220);
+
+  obstacles.push({
+    type,
+    x: W + 80,
+    gapY,
+    gapH,
+    w: type === 'mirror' ? 30 : 50,
+    passed: false,
+    scored: false,
+    wobble: rand(0, TAU),
+    yesTimer: 0,
+  });
+}
+
+// ---------- Particles ----------
+function spawnAmbient(dt) {
+  if (player.psych) {
+    // Rainbow sparkles, flowers, peace signs
+    if (Math.random() < dt * 20) {
+      particles.push({
+        x: player.x - 20 + rand(-10, 10),
+        y: player.y + rand(-20, 20),
+        vx: rand(-80, -20), vy: rand(-30, 30),
+        life: rand(0.6, 1.4), max: 1.4,
+        size: rand(3, 7),
+        hue: rand(0, 360),
+        psych: true,
+        kind: Math.random() < 0.3 ? 'flower' : 'dot',
+        rot: rand(0, TAU),
+        rotV: rand(-3, 3),
+      });
+    }
+  } else {
+    // "YES!" text and sharp angular bits
+    if (Math.random() < dt * 8) {
+      floatTexts.push({
+        x: player.x + rand(-10, 30),
+        y: player.y + rand(-30, 10),
+        vy: rand(-80, -40),
+        vx: rand(-40, 10),
+        life: rand(0.4, 0.8), max: 0.8,
+        text: Math.random() < 0.7 ? 'YES!' : (Math.random() < 0.5 ? 'HA HA' : 'YES...'),
+        size: rand(10, 18),
+      });
+    }
+    if (Math.random() < dt * 15) {
+      particles.push({
+        x: player.x - 15,
+        y: player.y + rand(-15, 15),
+        vx: rand(-120, -40), vy: rand(-20, 20),
+        life: rand(0.3, 0.7), max: 0.7,
+        size: rand(2, 4),
+        hue: 0,
+        psych: false,
+        kind: 'shard',
+        rot: rand(0, TAU),
+        rotV: rand(-8, 8),
+      });
+    }
+  }
+}
+
+// ---------- Update ----------
+function update(dt) {
+  time += dt;
+
+  if (state === STATE.MENU) {
+    modeBlend = lerp(modeBlend, Math.sin(time * 0.8) * 0.5 + 0.5, dt * 3);
+    updateParticles(dt);
+    return;
+  }
+
+  if (state === STATE.OVER) {
+    shake = Math.max(0, shake - dt * 40);
+    flash = Math.max(0, flash - dt * 3);
+    updateParticles(dt);
+    updateFloatTexts(dt);
+    // obstacles keep scrolling
+    for (const o of obstacles) o.x -= speed * 0.3 * dt;
+    obstacles = obstacles.filter(o => o.x > -100);
+    return;
+  }
+
+  // --- PLAY ---
+  dist += speed * dt;
+  score = Math.floor(dist / 10);
+  speed = 280 + Math.min(320, dist * 0.02);
+
+  // Mode
+  const wantPsych = holding;
+  if (wantPsych !== player.psych) {
+    player.psych = wantPsych;
+    shake = player.psych ? 6 : 10;
+    flash = player.psych ? 0.3 : 0.5;
+    // burst on switch
+    for (let i = 0; i < 12; i++) {
+      particles.push({
+        x: player.x, y: player.y,
+        vx: rand(-150, 150), vy: rand(-150, 150),
+        life: rand(0.3, 0.6), max: 0.6,
+        size: rand(2, 5),
+        hue: player.psych ? rand(0, 360) : 0,
+        psych: player.psych,
+        kind: player.psych ? 'dot' : 'shard',
+        rot: rand(0, TAU), rotV: rand(-6, 6),
+      });
+    }
+  }
+  modeBlend = lerp(modeBlend, player.psych ? 1 : 0, dt * 12);
+
+  // Physics — PSYCH floats up, SICKO falls down
+  const gravity = player.psych ? -1800 : 2200;
+  player.vy += gravity * dt;
+  player.vy = clamp(player.vy, -600, 800);
+  player.y += player.vy * dt;
+
+  // Gentle sine bob in psych mode
+  if (player.psych) {
+    player.rot = Math.sin(time * 3) * 0.1;
+  } else {
+    player.rot = clamp(player.vy * 0.0008, -0.3, 0.5);
+  }
+
+  // Ceiling / floor
+  if (player.y < player.r) { player.y = player.r; player.vy = Math.max(0, player.vy); }
+  if (player.y > H - player.r) { player.y = H - player.r; player.vy = Math.min(0, player.vy); }
+
+  // Trail
+  player.trail.push({ x: player.x, y: player.y, psych: player.psych, life: 0.3 });
+  if (player.trail.length > 20) player.trail.shift();
+  for (const t of player.trail) t.life -= dt;
+
+  // Spawn
+  spawnTimer -= dt;
+  if (spawnTimer <= 0) {
+    spawnObstacle();
+    const baseGap = clamp(1.4 - dist * 0.0003, 0.7, 1.4);
+    spawnTimer = baseGap + rand(-0.2, 0.3);
+  }
+
+  // Obstacles
+  for (const o of obstacles) {
+    o.x -= speed * dt;
+    o.wobble += dt * 4;
+
+    // Collision — check if player is within the obstacle's x range
+    const px = player.x, py = player.y, pr = player.r * 0.7;
+    const ox = o.x, ow = o.w;
+
+    if (px + pr > ox && px - pr < ox + ow) {
+      const inGap = py > o.gapY - o.gapH / 2 && py < o.gapY + o.gapH / 2;
+
+      if (o.type === 'mirror') {
+        // Mirror is solid everywhere except the gap
+        if (!inGap) { gameOver(); return; }
+      } else if (o.type === 'ring') {
+        // Ring: passable only in PSYCH mode and within gap
+        if (!inGap) { gameOver(); return; }
+        if (!player.psych) { gameOver(); return; }
+      } else if (o.type === 'tape') {
+        // Tape: passable only in SICKO mode and within gap
+        if (!inGap) { gameOver(); return; }
+        if (player.psych) { gameOver(); return; }
+      }
+    }
+
+    // Scoring — passed the obstacle
+    if (!o.scored && o.x + o.w < player.x - player.r) {
+      o.scored = true;
+      const correctMode = (o.type === 'ring' && player.psych) ||
+                          (o.type === 'tape' && !player.psych) ||
+                          (o.type === 'mirror');
+      if (correctMode && o.type !== 'mirror') {
+        score += 50;
+        floatTexts.push({
+          x: player.x + 30, y: player.y - 20,
+          vy: -60, vx: 20,
+          life: 0.8, max: 0.8,
+          text: o.type === 'ring' ? '+50 ☮' : '+50 YES!',
+          size: 16,
+          gold: true,
+        });
+        // reward particles
+        for (let i = 0; i < 8; i++) {
+          particles.push({
+            x: o.x, y: o.gapY,
+            vx: rand(-100, 100), vy: rand(-150, 50),
+            life: rand(0.4, 0.8), max: 0.8,
+            size: rand(2, 5),
+            hue: player.psych ? rand(0, 360) : 0,
+            psych: player.psych,
+            kind: player.psych ? 'flower' : 'shard',
+            rot: rand(0, TAU), rotV: rand(-4, 4),
+          });
+        }
+      }
+    }
+  }
+
+  obstacles = obstacles.filter(o => o.x > -120);
+
+  // Ambient particles
+  spawnAmbient(dt);
+  updateParticles(dt);
+  updateFloatTexts(dt);
+
+  // Decay
+  shake = Math.max(0, shake - dt * 30);
+  flash = Math.max(0, flash - dt * 4);
+
+  // Blink timer
+  player.blink -= dt;
+  if (player.blink < -3) player.blink = 0.15;
+}
+
+function updateParticles(dt) {
+  for (const p of particles) {
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.rotV) p.rot += p.rotV * dt;
+    if (p.psych) {
+      p.vy += 30 * dt; // gentle float
+      p.vx *= 0.98;
+    } else {
+      p.vy += 200 * dt; // sharp fall
+    }
+  }
+  particles = particles.filter(p => p.life > 0);
+}
+
+function updateFloatTexts(dt) {
+  for (const f of floatTexts) {
+    f.x += f.vx * dt;
+    f.y += f.vy * dt;
+    f.life -= dt;
+    f.vy *= 0.96;
+  }
+  floatTexts = floatTexts.filter(f => f.life > 0);
+}
+
+// ---------- Drawing helpers ----------
+function drawElephant(x, y, psych, rot, scale, alpha) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.scale(scale, scale);
+  ctx.globalAlpha = alpha;
+
+  const bodyCol = psych ? '#9a8fb8' : '#888';
+  const darkCol = psych ? '#6b5f8a' : '#555';
+
+  // Body
+  ctx.fillStyle = bodyCol;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 24, 20, 0, 0, TAU);
+  ctx.fill();
+
+  // Head
+  ctx.fillStyle = bodyCol;
+  ctx.beginPath();
+  ctx.ellipse(18, -8, 16, 14, 0, 0, TAU);
+  ctx.fill();
+
+  // Ear
+  ctx.fillStyle = darkCol;
+  ctx.beginPath();
+  ctx.ellipse(10, -12, 10, 12, -0.3, 0, TAU);
+  ctx.fill();
+
+  // Trunk
+  ctx.strokeStyle = bodyCol;
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  if (psych) {
+    // Trunk curled up holding daisy
+    ctx.moveTo(30, -4);
+    ctx.quadraticCurveTo(40, -10, 38, -22);
+  } else {
+    // Trunk raised eagerly
+    ctx.moveTo(30, -4);
+    ctx.quadraticCurveTo(42, -8, 44, -20);
+  }
+  ctx.stroke();
+
+  // Eye
+  if (psych) {
+    // Spiral lens / chill closed eye
+    ctx.strokeStyle = '#333';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(22, -10, 4, 0, TAU);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(22, -10, 2, 0, TAU);
+    ctx.stroke();
+  } else {
+    // Wide eager eye
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.ellipse(22, -10, 5, 6, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(23, -10, 2.5, 0, TAU);
+    ctx.fill();
+  }
+
+  // Mouth
+  ctx.strokeStyle = '#333';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  if (psych) {
+    // Small smile
+    ctx.arc(26, 0, 4, 0.1, Math.PI - 0.1);
+  } else {
+    // Huge toothy grin
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.ellipse(28, 2, 6, 4, 0, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = '#333';
+    ctx.stroke();
+    // Teeth lines
+    ctx.beginPath();
+    ctx.moveTo(24, 2); ctx.lineTo(32, 2);
+    ctx.moveTo(26, 0); ctx.lineTo(26, 4);
+    ctx.moveTo(30, 0); ctx.lineTo(30, 4);
+    ctx.stroke();
+  }
+
+  // Shirt / accessory
+  if (psych) {
+    // Tie-dye shirt with peace symbol
+    ctx.fillStyle = '#ff6b9d';
+    ctx.beginPath();
+    ctx.ellipse(-4, 2, 16, 14, 0, 0, TAU);
+    ctx.fill();
+    // Tie-dye swirls
+    ctx.fillStyle = '#4ecdc4';
+    ctx.beginPath(); ctx.arc(-8, 0, 5, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffe66d';
+    ctx.beginPath(); ctx.arc(0, 6, 4, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#a8e6cf';
+    ctx.beginPath(); ctx.arc(-2, -4, 3, 0, TAU); ctx.fill();
+    // Peace symbol
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(-4, 2, 5, 0, TAU);
+    ctx.moveTo(-4, -3); ctx.lineTo(-4, 7);
+    ctx.moveTo(-4, 2); ctx.lineTo(-8, 5);
+    ctx.moveTo(-4, 2); ctx.lineTo(0, 5);
+    ctx.stroke();
+    // Headband
+    ctx.strokeStyle = '#ff6b9d';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(18, -12, 14, Math.PI * 0.8, Math.PI * 1.9);
+    ctx.stroke();
+    // Daisy in trunk
+    ctx.fillStyle = '#fff';
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU;
+      ctx.beginPath();
+      ctx.ellipse(38 + Math.cos(a) * 3, -24 + Math.sin(a) * 3, 2, 3, a, 0, TAU);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffe66d';
+    ctx.beginPath(); ctx.arc(38, -24, 2, 0, TAU); ctx.fill();
+  } else {
+    // Black SICKOPHANT shirt
+    ctx.fillStyle = '#1a1a1a';
+    ctx.beginPath();
+    ctx.ellipse(-4, 2, 16, 14, 0, 0, TAU);
+    ctx.fill();
+    // Collar
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.moveTo(2, -8); ctx.lineTo(6, -4); ctx.lineTo(2, 0);
+    ctx.fill();
+    // Tiny text hint
+    ctx.fillStyle = '#fff';
+    ctx.font = '5px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('SICK', -4, 4);
+  }
+
+  // Legs
+  ctx.fillStyle = darkCol;
+  ctx.beginPath(); ctx.ellipse(-10, 18, 6, 8, 0, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(6, 18, 6, 8, 0, 0, TAU); ctx.fill();
+
+  // Tail
+  ctx.strokeStyle = bodyCol;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-22, 0);
+  ctx.quadraticCurveTo(-30, psych ? -5 : 5, -28, psych ? -12 : 12);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawFlower(x, y, size, hue, rot, alpha) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = `hsl(${hue}, 80%, 70%)`;
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU;
+    ctx.beginPath();
+    ctx.ellipse(Math.cos(a) * size * 0.5, Math.sin(a) * size * 0.5, size * 0.4, size * 0.25, a, 0, TAU);
+    ctx.fill();
+  }
+  ctx.fillStyle = `hsl(${(hue + 60) % 360}, 90%, 60%)`;
+  ctx.beginPath(); ctx.arc(0, 0, size * 0.3, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+
+// ---------- Render ----------
+function render() {
+  const sx = shake > 0 ? rand(-shake, shake) : 0;
+  const sy = shake > 0 ? rand(-shake, shake) : 0;
+
+  ctx.save();
+  ctx.translate(sx, sy);
+
+  // --- Background ---
+  drawBackground();
+
+  // --- Obstacles ---
+  for (const o of obstacles) drawObstacle(o);
+
+  // --- Particles (behind player) ---
+  drawParticles();
+
+  // --- Player trail ---
+  for (let i = 0; i < player.trail.length; i++) {
+    const t = player.trail[i];
+    if (t.life <= 0) continue;
+    const a = (t.life / 0.3) * 0.3;
+    drawElephant(t.x, t.y, t.psych, 0, 0.8, a * (i / player.trail.length));
+  }
+
+  // --- Player ---
+  if (state !== STATE.MENU) {
+    const blink = player.blink > 0 ? 0.3 : 1;
+    drawElephant(player.x, player.y, player.psych, player.rot, 1, blink);
+  } else {
+    // Menu: show both elephants side by side, alternating
+    const menuBlend = Math.sin(time * 0.8) * 0.5 + 0.5;
+    drawElephant(W * 0.35, H * 0.45, true, Math.sin(time * 2) * 0.05, 1.5, 1);
+    drawElephant(W * 0.65, H * 0.55, false, Math.sin(time * 2 + 1) * 0.05, 1.5, 1);
+  }
+
+  // --- Float texts ---
+  drawFloatTexts();
+
+  // --- Flash ---
+  if (flash > 0) {
+    ctx.fillStyle = player.psych
+      ? `rgba(255, 200, 255, ${flash * 0.3})`
+      : `rgba(255, 255, 255, ${flash * 0.4})`;
+    ctx.fillRect(-20, -20, W + 40, H + 40);
+  }
+
+  ctx.restore();
+
+  // --- UI ---
+  drawUI();
+}
+
+function drawBackground() {
+  const blend = modeBlend;
+
+  if (state === STATE.MENU) {
+    // Split background: left psychedelic, right stark
+    const grad1 = ctx.createLinearGradient(0, 0, W * 0.5, H);
+    grad1.addColorStop(0, `hsl(${(time * 30) % 360}, 70%, 55%)`);
+    grad1.addColorStop(0.5, `hsl(${(time * 30 + 120) % 360}, 70%, 45%)`);
+    grad1.addColorStop(1, `hsl(${(time * 30 + 240) % 360}, 70%, 55%)`);
+    ctx.fillStyle = grad1;
+    ctx.fillRect(0, 0, W * 0.5, H);
+
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(W * 0.5, 0, W * 0.5, H);
+
+    // Divider
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(W * 0.5 - 2, 0, 4, H);
+    return;
+  }
+
+  // PSYCH background — swirling rainbow
+  if (blend > 0.01) {
+    ctx.save();
+    ctx.globalAlpha = blend;
+    const hueBase = (time * 40) % 360;
+    for (let i = 0; i < 6; i++) {
+      const y = (i / 6) * H;
+      const hue = (hueBase + i * 60) % 360;
+      const grad = ctx.createLinearGradient(0, y, W, y + H / 6);
+      grad.addColorStop(0, `hsl(${hue}, 60%, 25%)`);
+      grad.addColorStop(0.5, `hsl(${(hue + 30) % 360}, 70%, 35%)`);
+      grad.addColorStop(1, `hsl(${(hue + 60) % 360}, 60%, 25%)`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, y, W, H / 6 + 1);
+    }
+    // Swirling overlay
+    ctx.globalAlpha = blend * 0.15;
+    for (let i = 0; i < 8; i++) {
+      const cx = (i / 8) * W + Math.sin(time + i) * 40;
+      const cy = H * 0.5 + Math.cos(time * 0.7 + i) * H * 0.3;
+      const r = 80 + Math.sin(time * 2 + i) * 30;
+      const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      grad.addColorStop(0, `hsla(${(hueBase + i * 45) % 360}, 80%, 60%, 0.8)`);
+      grad.addColorStop(1, 'transparent');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // SICKO background — stark B&W
+  if (blend < 0.99) {
+    ctx.save();
+    ctx.globalAlpha = 1 - blend;
+    ctx.fillStyle = '#0a0a0a';
+    ctx.fillRect(0, 0, W, H);
+    // Harsh diagonal lines
+    ctx.strokeStyle = '#1a1a1a';
+    ctx.lineWidth = 1;
+    const offset = (time * 60) % 40;
+    for (let x = -H; x < W + H; x += 40) {
+      ctx.beginPath();
+      ctx.moveTo(x + offset, 0);
+      ctx.lineTo(x + offset - H, H);
+      ctx.stroke();
+    }
+    // Grid
+    ctx.strokeStyle = '#151515';
+    for (let x = 0; x < W; x += 60) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 60) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function drawObstacle(o) {
+  const blend = modeBlend;
+  const topH = o.gapY - o.gapH / 2;
+  const botY = o.gapY + o.gapH / 2;
+
+  if (o.type === 'ring') {
+    // Rainbow ring — solid in SICKO, passable in PSYCH
+    const solid = 1 - blend; // more solid when in SICKO
+    // Top pillar
+    drawRingPillar(o.x, 0, o.w, topH, solid, true);
+    // Bottom pillar
+    drawRingPillar(o.x, botY, o.w, H - botY, solid, false);
+    // Gap indicator — rainbow shimmer when in PSYCH
+    if (blend > 0.3) {
+      ctx.save();
+      ctx.globalAlpha = blend * 0.6;
+      const hue = (time * 100 + o.wobble * 30) % 360;
+      ctx.strokeStyle = `hsl(${hue}, 90%, 65%)`;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.lineDashOffset = -time * 40;
+      ctx.strokeRect(o.x - 4, topH, o.w + 8, o.gapH);
+      ctx.restore();
+    }
+  } else if (o.type === 'tape') {
+    // Red tape — solid in PSYCH, passable in SICKO
+    const solid = blend; // more solid when in PSYCH
+    drawTapePillar(o.x, 0, o.w, topH, solid, true);
+    drawTapePillar(o.x, botY, o.w, H - botY, solid, false);
+    // Gap indicator — "YES!" arrows when in SICKO
+    if (blend < 0.7) {
+      ctx.save();
+      ctx.globalAlpha = (1 - blend) * 0.8;
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 12px monospace';
+      ctx.textAlign = 'center';
+      for (let i = 0; i < 3; i++) {
+        const yy = topH + (o.gapH / 4) * (i + 1);
+        ctx.fillText('YES', o.x + o.w / 2, yy);
+      }
+      ctx.restore();
+    }
+  } else {
+    // Mirror — always solid except gap
+    ctx.fillStyle = '#2a2a3a';
+    ctx.fillRect(o.x, 0, o.w, topH);
+    ctx.fillRect(o.x, botY, o.w, H - botY);
+    // Mirror shine
+    ctx.fillStyle = '#4a4a6a';
+    ctx.fillRect(o.x + 4, 0, 4, topH);
+    ctx.fillRect(o.x + 4, botY, 4, H - botY);
+    // Cracked mirror lines
+    ctx.strokeStyle = '#6a6a8a';
+    ctx.lineWidth = 1;
+    for (let y = 20; y < topH; y += 30) {
+      ctx.beginPath();
+      ctx.moveTo(o.x, y);
+      ctx.lineTo(o.x + o.w, y + 10);
+      ctx.stroke();
+    }
+    for (let y = botY + 20; y < H; y += 30) {
+      ctx.beginPath();
+      ctx.moveTo(o.x, y);
+      ctx.lineTo(o.x + o.w, y + 10);
+      ctx.stroke();
+    }
+    // Gap edges — warning stripes
+    ctx.fillStyle = '#ff3333';
+    ctx.fillRect(o.x - 2, topH - 4, o.w + 4, 4);
+    ctx.fillRect(o.x - 2, botY, o.w + 4, 4);
+  }
+}
+
+function drawRingPillar(x, y, w, h, solid, isTop) {
+  if (h <= 0) return;
+  ctx.save();
+  // Base — desaturated when passable
+  const gray = Math.floor(lerp(120, 60, solid));
+  ctx.fillStyle = `rgb(${gray}, ${gray}, ${gray + 20})`;
+  ctx.fillRect(x, y, w, h);
+
+  // Rainbow bars when solid (SICKO mode — dangerous)
+  if (solid > 0.3) {
+    ctx.globalAlpha = solid;
+    const barH = 16;
+    for (let yy = y; yy < y + h; yy += barH) {
+      const hue = ((yy - y) * 2 + time * 80) % 360;
+      ctx.fillStyle = `hsl(${hue}, 50%, 40%)`;
+      ctx.fillRect(x, yy, w, barH - 2);
+    }
+  }
+
+  // Cloudy top when passable (PSYCH mode — safe)
+  if (solid < 0.7) {
+    ctx.globalAlpha = (1 - solid) * 0.8;
+    ctx.fillStyle = '#ffe6f0';
+    const edgeY = isTop ? y + h - 10 : y;
+    for (let i = 0; i < 5; i++) {
+      ctx.beginPath();
+      ctx.arc(x + (i / 4) * w, edgeY + Math.sin(time * 3 + i) * 4, 12, 0, TAU);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawTapePillar(x, y, w, h, solid, isTop) {
+  if (h <= 0) return;
+  ctx.save();
+  // Base — red tape
+  const r = Math.floor(lerp(80, 180, solid));
+  ctx.fillStyle = `rgb(${r}, 20, 30)`;
+  ctx.fillRect(x, y, w, h);
+
+  // Bureaucratic stripes
+  ctx.fillStyle = `rgba(255, 255, 255, ${0.1 + solid * 0.2})`;
+  for (let yy = y; yy < y + h; yy += 20) {
+    ctx.fillRect(x, yy, w, 2);
+  }
+
+  // Text on tape
+  if (solid > 0.3) {
+    ctx.globalAlpha = solid;
+    ctx.fillStyle = '#ffcccc';
+    ctx.font = 'bold 8px monospace';
+    ctx.textAlign = 'center';
+    ctx.save();
+    ctx.translate(x + w / 2, y + h / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText('FORM 27-B', 0, 0);
+    ctx.restore();
+  }
+
+  // Soft glow when passable (SICKO mode)
+  if (solid < 0.7) {
+    ctx.globalAlpha = (1 - solid) * 0.5;
+    ctx.fillStyle = '#fff';
+    const edgeY = isTop ? y + h - 6 : y;
+    ctx.fillRect(x - 2, edgeY, w + 4, 6);
+  }
+  ctx.restore();
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    const a = clamp(p.life / p.max, 0, 1);
+    if (p.kind === 'flower') {
+      drawFlower(p.x, p.y, p.size * 2, p.hue, p.rot || 0, a);
+    } else if (p.kind === 'shard') {
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot || 0);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 2);
+      ctx.restore();
+    } else {
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.psych ? `hsl(${p.hue}, 90%, 65%)` : '#fff';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * a, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+}
+
+function drawFloatTexts() {
+  for (const f of floatTexts) {
+    const a = clamp(f.life / f.max, 0, 1);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.font = `bold ${f.size}px ${f.gold ? 'Georgia, serif' : 'monospace'}`;
+    ctx.textAlign = 'center';
+    if (f.gold) {
+      ctx.fillStyle = '#ffd700';
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 3;
+      ctx.strokeText(f.text, f.x, f.y);
+      ctx.fillText(f.text, f.x, f.y);
+    } else {
+      ctx.fillStyle = '#fff';
+      ctx.fillText(f.text, f.x, f.y);
+    }
+    ctx.restore();
+  }
+}
+
+function drawUI() {
+  if (state === STATE.MENU) {
+    // Title
+    ctx.save();
+    ctx.textAlign = 'center';
+
+    // PSYCHOPHANT side
+    ctx.save();
+    ctx.translate(W * 0.25, H * 0.18);
+    const hue = (time * 50) % 360;
+    ctx.font = `bold ${Math.min(48, W * 0.06)}px Georgia, serif`;
+    ctx.fillStyle = `hsl(${hue}, 80%, 65%)`;
+    ctx.strokeStyle = `hsl(${(hue + 180) % 360}, 80%, 40%)`;
+    ctx.lineWidth = 2;
+    ctx.strokeText('PSYCHOPHANT', 0, 0);
+    ctx.fillText('PSYCHOPHANT', 0, 0);
+    ctx.font = `${Math.min(14, W * 0.02)}px Georgia, serif`;
+    ctx.fillStyle = '#fff';
+    ctx.fillText('(hold)', 0, 24);
+    ctx.restore();
+
+    // SICKOPHANT side
+    ctx.save();
+    ctx.translate(W * 0.75, H * 0.18);
+    ctx.font = `bold ${Math.min(48, W * 0.06)}px Arial, sans-serif`;
+    ctx.fillStyle = '#fff';
+    ctx.fillText('SICKOPHANT', 0, 0);
+    ctx.font = `${Math.min(14, W * 0.02)}px monospace`;
+    ctx.fillStyle = '#888';
+    ctx.fillText('(release)', 0, 24);
+    ctx.restore();
+
+    // Center title
+    ctx.font = `bold ${Math.min(28, W * 0.04)}px Georgia, serif`;
+    ctx.fillStyle = '#fff';
+    ctx.fillText('S Y C O P H A N T', W * 0.5, H * 0.75);
+
+    // Tap to start
+    const blinkA = 0.5 + Math.sin(time * 4) * 0.5;
+    ctx.globalAlpha = blinkA;
+    ctx.font = `${Math.min(18, W * 0.025)}px monospace`;
+    ctx.fillStyle = '#fff';
+    ctx.fillText('TAP or PRESS SPACE', W * 0.5, H * 0.85);
+    ctx.globalAlpha = 1;
+
+    // Instructions
+    ctx.font = `${Math.min(13, W * 0.018)}px monospace`;
+    ctx.fillStyle = '#aaa';
+    ctx.fillText('HOLD = float up, rainbow (pass ☮ rings)', W * 0.5, H * 0.92);
+    ctx.fillText('RELEASE = fall down, stark (smash 📋 tape)', W * 0.5, H * 0.95);
+    ctx.fillText('avoid ▮ mirrors always', W * 0.5, H * 0.98);
+
+    ctx.restore();
+    return;
+  }
+
+  // Score
+  ctx.save();
+  ctx.font = `bold ${Math.min(32, W * 0.05)}px monospace`;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = modeBlend > 0.5 ? '#fff' : '#fff';
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 3;
+  const scoreStr = String(score).padStart(6, '0');
+  ctx.strokeText(scoreStr, 20, 45);
+  ctx.fillText(scoreStr, 20, 45);
+
+  // Best
+  ctx.font = `${Math.min(14, W * 0.02)}px monospace`;
+  ctx.fillStyle = '#888';
+  ctx.fillText('BEST ' + String(best).padStart(6, '0'), 20, 65);
+
+  // Mode indicator
+  ctx.textAlign = 'right';
+  ctx.font = `bold ${Math.min(16, W * 0.025)}px monospace`;
+  if (modeBlend > 0.5) {
+    ctx.fillStyle = `hsl(${(time * 100) % 360}, 80%, 65%)`;
+    ctx.fillText('☮ PSYCHOPHANT', W - 20, 40);
+  } else {
+    ctx.fillStyle = '#fff';
+    ctx.fillText('SICKOPHANT', W - 20, 40);
+  }
+  ctx.restore();
+
+  // Game over
+  if (state === STATE.OVER) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center';
+
+    ctx.font = `bold ${Math.min(42, W * 0.07)}px Georgia, serif`;
+    ctx.fillStyle = '#fff';
+    ctx.fillText('YES... HA HA HA... YES!', W * 0.5, H * 0.4);
+
+    ctx.font = `${Math.min(20, W * 0.03)}px monospace`;
+    ctx.fillStyle = '#ccc';
+    ctx.fillText('SCORE ' + score, W * 0.5, H * 0.52);
+    if (score >= best && score > 0) {
+      ctx.fillStyle = '#ffd700';
+      ctx.fillText('NEW BEST!', W * 0.5, H * 0.58);
+    }
+
+    const blinkA = 0.5 + Math.sin(time * 4) * 0.5;
+    ctx.globalAlpha = blinkA;
+    ctx.font = `${Math.min(16, W * 0.025)}px monospace`;
+    ctx.fillStyle = '#fff';
+    ctx.fillText('TAP TO RETURN', W * 0.5, H * 0.7);
+    ctx.restore();
+  }
+}
+
+// ---------- Main loop ----------
+let lastT = performance.now();
+function loop(t) {
+  const dt = Math.min((t - lastT) / 1000, 0.05);
+  lastT = t;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+</script>
+</body>
+</html>

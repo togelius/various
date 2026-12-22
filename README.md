@@ -100,6 +100,13 @@ subdirectory with its own README:
   One HTML file, made for a keyboard, mouse or touch screen. Open
   `drip-trip/index.html`.
 
+- **[sycophant/](sycophant/)** — SYCOPHANT, a one-button game of two elephants
+  after the PSYCHOPHANT / SICKOPHANT comic. Hold to become PSYCHOPHANT: float
+  upward through a swirling rainbow world, passing through ☮ rings. Release to
+  become SICKOPHANT: fall fast through a stark black-and-white grid, shouting
+  "YES!" and smashing through red tape. Mirror walls are solid in both modes.
+  One HTML file. Open `sycophant/index.html`.
+
 ## Repository policy
 
 **All work in this repository happens directly on `main`.** No feature
