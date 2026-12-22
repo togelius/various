@@ -41,7 +41,71 @@ resize();
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
 const rand = (a, b) => a + Math.random() * (b - a);
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 const TAU = Math.PI * 2;
+
+// ---------- Jokes ----------
+const PSYCH_JOKES = [
+  'far out, mannnn',
+  'the universe is a warm blanket',
+  'your aura is showing',
+  'I am one with the spreadsheet',
+  'that\'s heavy, brother',
+  'groovy',
+  'the daisy knows all',
+  'trust the process, man',
+  'we are all just tubes of toothpaste',
+  'my third eye is also my second eye',
+  'the mushrooms are inside the forms',
+  'I have achieved inbox zero, man',
+  'time is a flat circle, like a donut',
+  'your chakras need PTO',
+  'the void says "per my last email"',
+  'I am the elephant in the room, man',
+  'your karma has been CC\'d',
+  'the answers are inside you, and also in Q3',
+];
+
+const SICKO_JOKES = [
+  'YES! HA HA HA... YES!',
+  'per my last email',
+  'circling back',
+  'let\'s take this offline',
+  'I\'m just CC\'ing myself',
+  'happy to circle back',
+  'does this work for you?',
+  'I\'ll put it on my calendar',
+  'no worries! happy to!',
+  'I already said yes',
+  'yes and also yes',
+  'I\'m free whenever you are',
+  'sorry! my fault! yes!',
+  'I cc\'d my manager',
+  'let me just agree to that',
+  'looping in my other manager',
+  'can I get a yes on the yes?',
+  'I\'ve cc\'d the void',
+  'this meeting could have been a soul',
+  'I\'m not a bot, I\'m an elephant',
+  'circling back to circling back',
+  'I have concerns and also I agree',
+];
+
+const RING_LABELS = ['EGO', 'DEADLINE', 'REALITY', 'THE VOID', 'MONDAY', 'URGE', 'SELF', 'CHAKRA'];
+const TAPE_LABELS = ['FORM 27-B', 'Q3 SYNERGY', 'ACTION ITEM', 'TPM', 'NDA', 'PTO', 'OKR', 'LTD', 'FYI'];
+const MIRROR_LABELS = ['SELF', 'REFLECTION', 'HR', 'MANAGER', 'KPI'];
+const GAMEOVER_JOKES = [
+  'YES... HA HA HA... YES!',
+  'You have been CC\'d on your own failure',
+  'Your aura has been notified',
+  'Let\'s circle back to this never',
+  'I\'m not mad, I\'m just disappointed and also yes',
+  'This meeting could have been an email from your soul',
+  'Per my last lifetime, you died',
+  'Your third eye has filed a complaint',
+  'I\'ve looped in your manager and also a guru',
+  'This is a you problem and also a me problem and also yes',
+];
 
 // ---------- Game state ----------
 const STATE = { MENU: 0, PLAY: 1, OVER: 2 };
@@ -51,10 +115,11 @@ let time = 0;
 let score = 0;
 let best = 0;
 let dist = 0;
-let speed = 280;
+let speed = 220;
 let shake = 0;
 let flash = 0;
 let modeBlend = 0; // 0 = SICKO, 1 = PSYCH
+let gameOverMsg = '';
 
 // ---------- Player ----------
 const player = {
@@ -73,6 +138,7 @@ let particles = [];
 let floatTexts = [];
 let spawnTimer = 0;
 let nextGap = 0;
+let jokeTimer = 2;
 
 // ---------- Input ----------
 let holding = false;
@@ -97,9 +163,9 @@ window.addEventListener('keyup', e => {
 // ---------- Game flow ----------
 function startGame() {
   state = STATE.PLAY;
-  score = 0; dist = 0; speed = 280;
+  score = 0; dist = 0; speed = 220;
   obstacles = []; particles = []; floatTexts = [];
-  spawnTimer = 1.2; nextGap = 0;
+  spawnTimer = 1.2; nextGap = 0; jokeTimer = 2;
   player.x = W * 0.25;
   player.y = H * 0.5;
   player.vy = 0;
@@ -114,6 +180,7 @@ function gameOver() {
   state = STATE.OVER;
   if (score > best) best = score;
   shake = 20;
+  gameOverMsg = pick(GAMEOVER_JOKES);
   // burst of particles
   for (let i = 0; i < 40; i++) {
     particles.push({
@@ -137,7 +204,7 @@ function spawnObstacle() {
   else type = 'mirror';
 
   const gapY = rand(H * 0.2, H * 0.8);
-  const gapH = type === 'mirror' ? rand(120, 180) : rand(160, 220);
+  const gapH = type === 'mirror' ? rand(170, 230) : rand(220, 300);
 
   obstacles.push({
     type,
@@ -149,13 +216,16 @@ function spawnObstacle() {
     scored: false,
     wobble: rand(0, TAU),
     yesTimer: 0,
+    label: type === 'ring' ? pick(RING_LABELS)
+         : type === 'tape' ? pick(TAPE_LABELS)
+         : pick(MIRROR_LABELS),
   });
 }
 
 // ---------- Particles ----------
 function spawnAmbient(dt) {
   if (player.psych) {
-    // Rainbow sparkles, flowers, peace signs
+    // Rainbow sparkles, flowers, peace signs, and occasional psych joke
     if (Math.random() < dt * 20) {
       particles.push({
         x: player.x - 20 + rand(-10, 10),
@@ -170,17 +240,29 @@ function spawnAmbient(dt) {
         rotV: rand(-3, 3),
       });
     }
+    if (Math.random() < dt * 3) {
+      floatTexts.push({
+        x: player.x + rand(-20, 40),
+        y: player.y + rand(-40, 0),
+        vy: rand(-50, -20),
+        vx: rand(-30, 10),
+        life: rand(0.8, 1.4), max: 1.4,
+        text: pick(PSYCH_JOKES),
+        size: rand(11, 15),
+        psych: true,
+      });
+    }
   } else {
-    // "YES!" text and sharp angular bits
-    if (Math.random() < dt * 8) {
+    // Sicko joke text and sharp angular bits
+    if (Math.random() < dt * 6) {
       floatTexts.push({
         x: player.x + rand(-10, 30),
         y: player.y + rand(-30, 10),
         vy: rand(-80, -40),
         vx: rand(-40, 10),
-        life: rand(0.4, 0.8), max: 0.8,
-        text: Math.random() < 0.7 ? 'YES!' : (Math.random() < 0.5 ? 'HA HA' : 'YES...'),
-        size: rand(10, 18),
+        life: rand(0.6, 1.0), max: 1.0,
+        text: pick(SICKO_JOKES),
+        size: rand(10, 16),
       });
     }
     if (Math.random() < dt * 15) {
@@ -224,7 +306,7 @@ function update(dt) {
   // --- PLAY ---
   dist += speed * dt;
   score = Math.floor(dist / 10);
-  speed = 280 + Math.min(320, dist * 0.02);
+  speed = 220 + Math.min(180, dist * 0.008);
 
   // Mode
   const wantPsych = holding;
@@ -249,9 +331,9 @@ function update(dt) {
   modeBlend = lerp(modeBlend, player.psych ? 1 : 0, dt * 12);
 
   // Physics — PSYCH floats up, SICKO falls down
-  const gravity = player.psych ? -1800 : 2200;
+  const gravity = player.psych ? -1400 : 1800;
   player.vy += gravity * dt;
-  player.vy = clamp(player.vy, -600, 800);
+  player.vy = clamp(player.vy, -500, 650);
   player.y += player.vy * dt;
 
   // Gentle sine bob in psych mode
@@ -274,7 +356,7 @@ function update(dt) {
   spawnTimer -= dt;
   if (spawnTimer <= 0) {
     spawnObstacle();
-    const baseGap = clamp(1.4 - dist * 0.0003, 0.7, 1.4);
+    const baseGap = clamp(1.8 - dist * 0.0002, 1.0, 1.8);
     spawnTimer = baseGap + rand(-0.2, 0.3);
   }
 
@@ -284,7 +366,7 @@ function update(dt) {
     o.wobble += dt * 4;
 
     // Collision — check if player is within the obstacle's x range
-    const px = player.x, py = player.y, pr = player.r * 0.7;
+    const px = player.x, py = player.y, pr = player.r * 0.5;
     const ox = o.x, ow = o.w;
 
     if (px + pr > ox && px - pr < ox + ow) {
@@ -341,6 +423,24 @@ function update(dt) {
 
   // Ambient particles
   spawnAmbient(dt);
+
+  // Periodic joke drop
+  jokeTimer -= dt;
+  if (jokeTimer <= 0) {
+    jokeTimer = rand(2.5, 5);
+    const jokes = player.psych ? PSYCH_JOKES : SICKO_JOKES;
+    floatTexts.push({
+      x: rand(W * 0.3, W * 0.7),
+      y: rand(H * 0.15, H * 0.35),
+      vy: rand(-30, -10),
+      vx: rand(-15, 15),
+      life: rand(1.5, 2.5), max: 2.5,
+      text: pick(jokes),
+      size: rand(13, 18),
+      psych: player.psych,
+    });
+  }
+
   updateParticles(dt);
   updateFloatTexts(dt);
 
@@ -704,6 +804,8 @@ function drawObstacle(o) {
     drawRingPillar(o.x, 0, o.w, topH, solid, true);
     // Bottom pillar
     drawRingPillar(o.x, botY, o.w, H - botY, solid, false);
+    // Label on the pillar
+    drawObstacleLabel(o, topH, true);
     // Gap indicator — rainbow shimmer when in PSYCH
     if (blend > 0.3) {
       ctx.save();
@@ -721,6 +823,8 @@ function drawObstacle(o) {
     const solid = blend; // more solid when in PSYCH
     drawTapePillar(o.x, 0, o.w, topH, solid, true);
     drawTapePillar(o.x, botY, o.w, H - botY, solid, false);
+    // Label on the pillar
+    drawObstacleLabel(o, topH, true);
     // Gap indicator — "YES!" arrows when in SICKO
     if (blend < 0.7) {
       ctx.save();
@@ -762,7 +866,21 @@ function drawObstacle(o) {
     ctx.fillStyle = '#ff3333';
     ctx.fillRect(o.x - 2, topH - 4, o.w + 4, 4);
     ctx.fillRect(o.x - 2, botY, o.w + 4, 4);
+    // Label
+    drawObstacleLabel(o, topH, true);
   }
+}
+
+function drawObstacleLabel(o, topH, isTop) {
+  if (topH < 30) return;
+  ctx.save();
+  ctx.translate(o.x + o.w / 2, Math.min(topH - 20, 60));
+  ctx.rotate(-Math.PI / 2);
+  ctx.font = 'bold 9px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = o.type === 'ring' ? '#ffccff' : o.type === 'tape' ? '#ffcccc' : '#aaaacc';
+  ctx.fillText(o.label, 0, 0);
+  ctx.restore();
 }
 
 function drawRingPillar(x, y, w, h, solid, isTop) {
@@ -865,12 +983,18 @@ function drawFloatTexts() {
     const a = clamp(f.life / f.max, 0, 1);
     ctx.save();
     ctx.globalAlpha = a;
-    ctx.font = `bold ${f.size}px ${f.gold ? 'Georgia, serif' : 'monospace'}`;
+    ctx.font = `bold ${f.size}px ${f.gold ? 'Georgia, serif' : f.psych ? 'Georgia, serif' : 'monospace'}`;
     ctx.textAlign = 'center';
     if (f.gold) {
       ctx.fillStyle = '#ffd700';
       ctx.strokeStyle = '#000';
       ctx.lineWidth = 3;
+      ctx.strokeText(f.text, f.x, f.y);
+      ctx.fillText(f.text, f.x, f.y);
+    } else if (f.psych) {
+      ctx.fillStyle = `hsl(${(time * 80 + f.x) % 360}, 80%, 70%)`;
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+      ctx.lineWidth = 2;
       ctx.strokeText(f.text, f.x, f.y);
       ctx.fillText(f.text, f.x, f.y);
     } else {
@@ -974,7 +1098,7 @@ function drawUI() {
 
     ctx.font = `bold ${Math.min(42, W * 0.07)}px Georgia, serif`;
     ctx.fillStyle = '#fff';
-    ctx.fillText('YES... HA HA HA... YES!', W * 0.5, H * 0.4);
+    ctx.fillText(gameOverMsg, W * 0.5, H * 0.4);
 
     ctx.font = `${Math.min(20, W * 0.03)}px monospace`;
     ctx.fillStyle = '#ccc';
