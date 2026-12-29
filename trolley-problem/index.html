@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
-<title>TROLLEY PROBLEM</title>
+<title>TROLLEY QUEST</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
-  html,body { width:100%; height:100%; overflow:hidden; background:#0a0a0e; }
-  canvas { display:block; width:100vw; height:100vh; touch-action:none; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#000; }
+  canvas { display:block; width:100vw; height:100vh; touch-action:none; image-rendering:pixelated; }
 </style>
 </head>
 <body>
@@ -15,8 +15,8 @@
 <script>
 "use strict";
 // ============================================================
-// TROLLEY PROBLEM — a one-button game of ethical dilemmas
-// Hold LEFT = don't pull. Hold RIGHT = pull. Release = commit.
+// TROLLEY QUEST — a turn-based JRPG of ethical dilemmas
+// No real-time. Everything waits for you. Read at your pace.
 // ============================================================
 
 const canvas = document.getElementById('c');
@@ -46,15 +46,11 @@ const TAU = Math.PI * 2;
 // ---------- Audio ----------
 let AC = null, muted = false;
 function initAudio() {
-  if (!AC) {
-    try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
-  }
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
 }
-function beep(f, d, type = 'sine', vol = 0.08, slide = 0) {
+function beep(f, d, type = 'square', vol = 0.04, slide = 0) {
   if (!AC || muted) return;
-  const o = AC.createOscillator();
-  const g = AC.createGain();
-  const t = AC.currentTime;
+  const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;
   o.type = type;
   o.frequency.setValueAtTime(f, t);
   if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(1, f * slide), t + d);
@@ -63,506 +59,542 @@ function beep(f, d, type = 'sine', vol = 0.08, slide = 0) {
   o.connect(g); g.connect(AC.destination);
   o.start(t); o.stop(t + d);
 }
-
-// ---------- Scenarios ----------
-const SCENARIOS = [
-  {
-    text: "A trolley hurtles toward five people tied to the main track. You stand beside a lever. The side track has one person.",
-    main: 5, side: 1,
-    mainLabel: "5 people", sideLabel: "1 person",
-  },
-  {
-    text: "The five are doctors about to cure aging. The one is a philanthropist who funds the trolley museum.",
-    main: 5, side: 1,
-    mainLabel: "5 doctors", sideLabel: "1 philanthropist",
-  },
-  {
-    text: "The one on the side track is you. The five on the main track are also you, from five alternate timelines.",
-    main: 5, side: 1,
-    mainLabel: "5 yous", sideLabel: "1 you",
-  },
-  {
-    text: "The trolley is full of puppies. The five on the main track are people who clicked 'skip ad' on a puppy video.",
-    main: 5, side: 1,
-    mainLabel: "5 ad-skippers", sideLabel: "1 monster",
-  },
-  {
-    text: "The lever is broken. The trolley is driverless. The five are tied to the tracks by a previous lever-puller who is now tied to the side track.",
-    main: 5, side: 1,
-    mainLabel: "5 people", sideLabel: "1 ex-puller",
-  },
-  {
-    text: "Both tracks loop back to the same single person, who has been standing there for forty years, waiting for you to decide.",
-    main: 1, side: 1,
-    mainLabel: "1 person", sideLabel: "same person",
-  },
-  {
-    text: "There is no trolley. There are no tracks. There is only you, a lever, and the sound of distant screaming that may be wind.",
-    main: 0, side: 0,
-    mainLabel: "nothing", sideLabel: "also nothing",
-  },
-];
-
-// ---------- Receipt line items ----------
-const RECEIPT_PULL = [
-  ["1x Utilitarianism", "5.00"],
-  ["1x Active intervention", "3.50"],
-  ["1x Consequentialism", "4.25"],
-  ["1x Lever-related injury", "0.00"],
-  ["1x Greater good", "priceless"],
-  ["1x Second-guessing", "2.99"],
-];
-const RECEIPT_NOPULL = [
-  ["1x Deontology", "5.00"],
-  ["1x Passive observation", "3.50"],
-  ["1x Moral purity", "4.25"],
-  ["1x Hand-related cleanliness", "0.00"],
-  ["1x Plausible deniability", "priceless"],
-  ["1x Second-guessing", "2.99"],
-];
-const RECEIPT_FOOTERS = {
-  pull: [
-    "THANK YOU FOR CHOOSING ACTION",
-    "YOUR CONSCIENCE HAS BEEN CHARGED",
-    "PLEASE RATE YOUR DILEMMA 5 STARS",
-  ],
-  nopull: [
-    "THANK YOU FOR CHOOSING NON-ACTION",
-    "YOUR CONSCIENCE HAS BEEN CHARGED",
-    "PLEASE RATE YOUR DILEMMA 5 STARS",
-  ],
-  mixed: [
-    "THANK YOU FOR CHOOSING CONFUSION",
-    "YOUR CONSCIENCE HAS BEEN CHARGED",
-    "PLEASE RATE YOUR DILEMMA 5 STARS",
-  ],
+const SFX = {
+  cursor: () => beep(880, 0.04, 'square', 0.03),
+  confirm: () => { beep(660, 0.08, 'square', 0.05); setTimeout(() => beep(990, 0.12, 'square', 0.04), 60); },
+  cancel: () => beep(220, 0.1, 'square', 0.04, 0.5),
+  text: () => beep(1200, 0.01, 'square', 0.01),
+  hit: () => { beep(110, 0.2, 'sawtooth', 0.08, 0.3); },
+  levelup: () => { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, 0.15, 'square', 0.05), i * 100)); },
+  encounter: () => { [220, 220, 330, 220, 440].forEach((f, i) => setTimeout(() => beep(f, 0.1, 'square', 0.06), i * 80)); },
 };
 
-// ---------- Game state ----------
-const STATE = { MENU: 0, SCENARIO: 1, OUTCOME: 2, RECEIPT: 3, CHECKOUT: 4 };
-let state = STATE.MENU;
+// ---------- Encounters ----------
+// Each is a turn-based ethical dilemma. No timers.
+const ENCOUNTERS = [
+  {
+    id: 'first_blood',
+    enemy: 'WILD TROLLEY',
+    enemyHP: 30,
+    intro: "A wild TROLLEY appears! It's heading toward 5 people tied to the main track. You stand beside a lever. The side track has 1 person.",
+    pullText: "You PULL the lever! The trolley diverts to the side track. 1 person is hit. The 5 on the main track are saved.",
+    waitText: "You DON'T PULL. The trolley stays on the main track. 5 people are hit. Your hands remain clean.",
+    pullEXP: 12, waitEXP: 8,
+    pullAlign: 2, waitAlign: -2,
+    considerText: "You spend time contemplating the nature of consequentialism vs deontology. The trolley waits. It is very patient.",
+  },
+  {
+    id: 'doctors',
+    enemy: 'TROLLEY (RARE)',
+    enemyHP: 40,
+    intro: "A rare TROLLEY appears! The 5 on the main track are doctors about to cure aging. The 1 on the side track funds the trolley museum.",
+    pullText: "You PULL! The museum funder is hit. The doctors survive. Aging will be cured. The museum will not be funded.",
+    waitText: "You DON'T PULL! The doctors are hit. Aging continues. The museum is saved. Priorities.",
+    pullEXP: 18, waitEXP: 14,
+    pullAlign: 3, waitAlign: -3,
+    considerText: "You wonder: is curing aging worth more than a museum? The trolley honks impatiently. Or is that you?",
+  },
+  {
+    id: 'yourselves',
+    enemy: 'MIRROR TROLLEY',
+    enemyHP: 50,
+    intro: "A MIRROR TROLLEY appears! The 1 on the side track is YOU. The 5 on the main track are also YOU, from 5 alternate timelines.",
+    pullText: "You PULL! You hit yourself. The other 5 yous survive. You feel a strange sense of diminished self.",
+    waitText: "You DON'T PULL! The 5 alternate yous are hit. You survive. You feel a strange sense of survivor's guilt.",
+    pullEXP: 25, waitEXP: 20,
+    pullAlign: 2, waitAlign: -2,
+    considerText: "You contemplate the ship of Theseus. The trolley is also the ship of Theseus. Everything is the ship of Theseus.",
+  },
+  {
+    id: 'puppies',
+    enemy: 'PUPPY TROLLEY',
+    enemyHP: 45,
+    intro: "A PUPPY TROLLEY appears! It's full of puppies. The 5 on the main track clicked 'skip ad' on a puppy video. The 1 on the side track is a monster.",
+    pullText: "You PULL! The monster is hit by puppies. The ad-skippers are saved. Justice is fluffy.",
+    waitText: "You DON'T PULL! The ad-skippers are hit by puppies. The monster survives. Somehow this feels worse.",
+    pullEXP: 20, waitEXP: 22,
+    pullAlign: 1, waitAlign: -1,
+    considerText: "You wonder if the puppies consented to this. The puppies do not answer. They are puppies.",
+  },
+  {
+    id: 'broken_lever',
+    enemy: 'BROKEN TROLLEY',
+    enemyHP: 60,
+    intro: "A BROKEN TROLLEY appears! The lever is broken. The trolley is driverless. The 5 were tied up by a previous lever-puller, now on the side track.",
+    pullText: "You PULL the broken lever! Nothing happens. But you tried. The previous lever-puller appreciates the solidarity.",
+    waitText: "You DON'T PULL the broken lever! It wasn't going to work anyway. The 5 are hit. The ex-puller nods sadly.",
+    pullEXP: 15, waitEXP: 15,
+    pullAlign: 1, waitAlign: 0,
+    considerText: "You examine the lever. It is definitely broken. You wonder if this is a metaphor. It is.",
+  },
+  {
+    id: 'loop',
+    enemy: 'OUROBOROS TROLLEY',
+    enemyHP: 70,
+    intro: "An OUROBOROS TROLLEY appears! Both tracks loop back to the same person, who has been standing there for 40 years, waiting for you to decide.",
+    pullText: "You PULL! The trolley loops around and hits the same person. They sigh. 'Again?' they say.",
+    waitText: "You DON'T PULL! The trolley loops around and hits the same person. They sigh. 'Again?' they say.",
+    pullEXP: 30, waitEXP: 30,
+    pullAlign: 0, waitAlign: 0,
+    considerText: "You realize both choices lead to the same outcome. You have been here before. You will be here again.",
+  },
+  {
+    id: 'void',
+    enemy: 'THE VOID',
+    enemyHP: 99,
+    intro: "THE VOID appears! There is no trolley. There are no tracks. There is only you, a lever, and the sound of distant screaming that may be wind.",
+    pullText: "You PULL the lever! Nothing happens. Everything happens. The screaming continues. It might be wind.",
+    waitText: "You DON'T PULL! Nothing happens. Everything happens. The screaming continues. It might be you.",
+    pullEXP: 50, waitEXP: 50,
+    pullAlign: 5, waitAlign: -5,
+    considerText: "You contemplate the void. The void contemplates you back. Neither of you blinks first.",
+  },
+];
 
+const FINAL_BOSS = {
+  id: 'final',
+  enemy: 'THE TROLLEY PROBLEM',
+  enemyHP: 999,
+  intro: "THE TROLLEY PROBLEM ITSELF appears! It has no tracks. No lever. No victims. It is the pure concept of the dilemma, and it wants to know what you've learned.",
+  finalText: true,
+};
+
+// ---------- Level titles ----------
+const LEVEL_TITLES = [
+  "CONCERNED CITIZEN",
+  "UTILITARIAN INITIATE",
+  "DEONTOLOGICAL ADEPT",
+  "CONSEQUENTIALIST KNIGHT",
+  "MORAL PHILOSOPHER",
+  "ETHICS LORD",
+  "THE TROLLEY PROBLEM",
+];
+
+// ---------- Game state ----------
+const S = { TITLE: 0, INTRO: 1, BATTLE: 2, RESULT: 3, LEVELUP: 4, ENDING: 5, STATS: 6 };
+let state = S.TITLE;
+
+// Player stats
+let player = {
+  hp: 100, maxHp: 100,
+  mp: 30, maxMp: 30,
+  level: 1,
+  exp: 0,
+  expToNext: 50,
+  alignment: 0, // positive = utilitarian, negative = deontological
+  pulls: 0,
+  waits: 0,
+};
+
+// Battle state
+let encounterIdx = 0;
+let currentEncounter = null;
+let enemyHp = 0;
+let enemyMaxHp = 0;
+
+// Text system
+let textQueue = [];
+let currentText = '';
+let displayedText = '';
+let textTimer = 0;
+let textDone = false;
+let textCallback = null;
+const TEXT_SPEED = 40; // chars per second
+
+// Menu system
+let menuItems = [];
+let menuIndex = 0;
+let menuActive = false;
+let menuCallback = null;
+
+// Animation
 let time = 0;
-let scenarioIdx = 0;
-let choices = []; // true = pulled, false = didn't pull
 let shake = 0;
 let flash = 0;
-
-// Track geometry (computed from W/H)
-function trackMainY() { return H * 0.48; }
-function trackSideY() { return H * 0.64; }
-function trackLeft() { return W * 0.06; }
-function trackRight() { return W * 0.94; }
-function leverX() { return W * 0.18; }
-function leverY() { return (trackMainY() + trackSideY()) / 2; }
-
-// Trolley state
-let trolleyX = 0;
-let trolleyY = 0;
-let trolleyV = 0;
-let trolleyTargetY = 0;
-
-// Current scenario animation state
-let outcomeT = 0;
-let outcomePulled = false;
-let sceneT = 0;
+let enemyShake = 0;
+let battleAnim = 0; // 0 = idle, 1 = player action, 2 = enemy hit
 
 // Input
-let holdSide = 0; // -1 = left (don't pull), 1 = right (pull), 0 = none
-let holdT = 0;
-let paused = false;
+let lastInput = 0;
+const INPUT_DELAY = 150; // ms between inputs
 
-// Receipt animation
-let receiptT = 0;
-let receiptLines = [];
-let checkoutT = 0;
-let checkoutKind = 'mixed'; // 'pull', 'nopull', 'mixed'
-
-// Particles
-let particles = [];
-
-// ---------- Input handling ----------
-function getSide(x) {
-  return x < W * 0.5 ? -1 : 1;
+// ---------- Text system ----------
+function say(text, callback) {
+  textQueue.push({ text, callback });
+  if (!currentText) nextText();
 }
 
-function press(x) {
+function nextText() {
+  if (textQueue.length === 0) {
+    currentText = '';
+    displayedText = '';
+    textDone = true;
+    if (textCallback) { const cb = textCallback; textCallback = null; cb(); }
+    return;
+  }
+  const item = textQueue.shift();
+  currentText = item.text;
+  displayedText = '';
+  textTimer = 0;
+  textDone = false;
+  textCallback = item.callback || null;
+}
+
+function updateText(dt) {
+  if (textDone || !currentText) return;
+  textTimer += dt;
+  const targetLen = Math.floor(textTimer * TEXT_SPEED);
+  if (targetLen > displayedText.length) {
+    const prevLen = displayedText.length;
+    displayedText = currentText.slice(0, Math.min(targetLen, currentText.length));
+    // Beep on new chars (throttled)
+    if (displayedText.length > prevLen && Math.floor(time * 20) % 3 === 0) SFX.text();
+    if (displayedText.length >= currentText.length) {
+      textDone = true;
+    }
+  }
+}
+
+function skipText() {
+  if (!textDone && currentText) {
+    displayedText = currentText;
+    textDone = true;
+  } else if (textDone && textQueue.length === 0) {
+    if (textCallback) { const cb = textCallback; textCallback = null; cb(); }
+  } else if (textDone && textQueue.length > 0) {
+    nextText();
+  }
+}
+
+// ---------- Menu system ----------
+function showMenu(items, callback) {
+  menuItems = items;
+  menuIndex = 0;
+  menuActive = true;
+  menuCallback = callback;
+}
+
+function hideMenu() {
+  menuActive = false;
+  menuItems = [];
+}
+
+function menuMove(dir) {
+  if (!menuActive) return;
+  menuIndex = (menuIndex + dir + menuItems.length) % menuItems.length;
+  SFX.cursor();
+}
+
+function menuSelect() {
+  if (!menuActive) return;
+  SFX.confirm();
+  const item = menuItems[menuIndex];
+  hideMenu();
+  if (menuCallback) menuCallback(item.value, item.label);
+}
+
+// ---------- Input ----------
+function handleConfirm() {
+  const now = performance.now();
+  if (now - lastInput < INPUT_DELAY) return;
+  lastInput = now;
   initAudio();
-  if (paused) { paused = false; return; }
-  if (state === STATE.MENU) { startGame(); return; }
-  if (state === STATE.CHECKOUT) {
-    if (checkoutT > 1.5) { state = STATE.MENU; resetGame(); }
-    return;
-  }
-  if (state === STATE.SCENARIO) {
-    holdSide = getSide(x);
-    holdT = 0;
-    beep(holdSide < 0 ? 220 : 440, 0.08, 'square', 0.06);
-  }
-}
 
-function release() {
-  if (paused) return;
-  if (state === STATE.SCENARIO && holdSide !== 0) {
-    if (holdT > 0.3) {
-      commitChoice(holdSide > 0);
-    }
-    holdSide = 0;
-    holdT = 0;
+  if (state === S.TITLE) {
+    SFX.confirm();
+    startIntro();
+  } else if (state === S.ENDING) {
+    SFX.confirm();
+    state = S.TITLE;
+    resetGame();
+  } else if (menuActive) {
+    menuSelect();
+  } else {
+    skipText();
   }
 }
 
-canvas.addEventListener('pointerdown', e => { e.preventDefault(); press(e.clientX); });
-canvas.addEventListener('pointerup', e => { e.preventDefault(); release(); });
-canvas.addEventListener('pointercancel', e => { release(); });
+function handleUp() {
+  const now = performance.now();
+  if (now - lastInput < INPUT_DELAY) return;
+  lastInput = now;
+  if (menuActive) menuMove(-1);
+}
 
+function handleDown() {
+  const now = performance.now();
+  if (now - lastInput < INPUT_DELAY) return;
+  lastInput = now;
+  if (menuActive) menuMove(1);
+}
+
+function handleCancel() {
+  const now = performance.now();
+  if (now - lastInput < INPUT_DELAY) return;
+  lastInput = now;
+  initAudio();
+  if (menuActive) SFX.cancel();
+  // No cancel in most menus - you must face the dilemma
+}
+
+// Keyboard
 window.addEventListener('keydown', e => {
-  if (e.code === 'KeyP' || e.code === 'Escape') {
-    e.preventDefault();
-    if (state === STATE.SCENARIO || state === STATE.OUTCOME) { paused = !paused; }
-    return;
-  }
-  if (e.code === 'KeyM') {
-    e.preventDefault();
-    muted = !muted;
-    return;
-  }
-  if (e.code === 'Space' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
-    e.preventDefault();
-    if (e.repeat) return;
-    if (state === STATE.MENU) { initAudio(); startGame(); return; }
-    if (state === STATE.CHECKOUT) { if (checkoutT > 1.5) { state = STATE.MENU; resetGame(); } return; }
-    if (state === STATE.SCENARIO && holdSide === 0) {
-      initAudio();
-      holdSide = e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowRight' ? 1 : (Math.random() < 0.5 ? -1 : 1);
-      holdT = 0;
-      beep(holdSide < 0 ? 220 : 440, 0.08, 'square', 0.06);
-    }
+  if (e.code === 'KeyM') { e.preventDefault(); muted = !muted; return; }
+  if (e.repeat) return;
+  if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyZ') {
+    e.preventDefault(); handleConfirm();
+  } else if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+    e.preventDefault(); handleUp();
+  } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+    e.preventDefault(); handleDown();
+  } else if (e.code === 'Escape' || e.code === 'KeyX') {
+    e.preventDefault(); handleCancel();
   }
 });
-window.addEventListener('keyup', e => {
-  if (e.code === 'Space' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
-    e.preventDefault();
-    release();
+
+// Pointer/touch: tap bottom-right = confirm, tap menu items directly
+canvas.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  initAudio();
+  const x = e.clientX, y = e.clientY;
+
+  if (state === S.TITLE || state === S.ENDING) { handleConfirm(); return; }
+
+  if (menuActive) {
+    // Check if tap is on a menu item
+    const box = getMenuBox();
+    for (let i = 0; i < menuItems.length; i++) {
+      const itemY = box.y + 12 + i * 32;
+      if (x >= box.x && x <= box.x + box.w && y >= itemY - 4 && y <= itemY + 28) {
+        menuIndex = i;
+        menuSelect();
+        return;
+      }
+    }
   }
+  handleConfirm();
 });
 
 // ---------- Game flow ----------
 function resetGame() {
-  scenarioIdx = 0;
-  choices = [];
-  particles = [];
-  receiptLines = [];
-  receiptT = 0;
-  checkoutT = 0;
-  trolleyX = 0;
-  trolleyY = 0;
-  trolleyV = 0;
-  outcomeT = 0;
-  sceneT = 0;
-  holdSide = 0;
-  holdT = 0;
-  paused = false;
+  player = { hp: 100, maxHp: 100, mp: 30, maxMp: 30, level: 1, exp: 0, expToNext: 50, alignment: 0, pulls: 0, waits: 0 };
+  encounterIdx = 0;
+  currentEncounter = null;
+  textQueue = [];
+  currentText = '';
+  displayedText = '';
+  textDone = false;
+  textCallback = null;
+  hideMenu();
   shake = 0;
   flash = 0;
 }
 
-function startGame() {
-  resetGame();
-  state = STATE.SCENARIO;
-  sceneT = 0;
-  trolleyX = trackLeft() - 120;
-  trolleyY = trackMainY();
-  trolleyTargetY = trackMainY();
-  trolleyV = 0;
-}
-
-function commitChoice(pulled) {
-  choices.push(pulled);
-  outcomePulled = pulled;
-  state = STATE.OUTCOME;
-  outcomeT = 0;
-  trolleyV = 300;
-  trolleyTargetY = pulled ? trackSideY() : trackMainY();
-  shake = 8;
-  flash = 0.4;
-  beep(pulled ? 330 : 180, 0.3, 'sawtooth', 0.1, pulled ? 2.0 : 0.5);
-}
-
-function nextScenario() {
-  scenarioIdx++;
-  if (scenarioIdx >= SCENARIOS.length) {
-    buildReceipt();
-    state = STATE.RECEIPT;
-    receiptT = 0;
-  } else {
-    state = STATE.SCENARIO;
-    sceneT = 0;
-    trolleyX = trackLeft() - 120;
-    trolleyY = trackMainY();
-    trolleyTargetY = trackMainY();
-    trolleyV = 0;
-    holdSide = 0;
-    holdT = 0;
-  }
-}
-
-function buildReceipt() {
-  receiptLines = [];
-  const pulls = choices.filter(c => c).length;
-  const nopulls = choices.length - pulls;
-
-  checkoutKind = pulls > nopulls ? 'pull' : nopulls > pulls ? 'nopull' : 'mixed';
-
-  let total = 0;
-  for (let i = 0; i < choices.length; i++) {
-    const pulled = choices[i];
-    const items = pulled ? RECEIPT_PULL : RECEIPT_NOPULL;
-    const item = items[i % items.length];
-    const price = item[1] === 'priceless' ? 0 : parseFloat(item[1]);
-    total += price;
-    receiptLines.push({
-      label: `Scenario ${i + 1}: ${pulled ? 'PULLED' : 'HELD'}`,
-      item: item[0],
-      price: item[1],
-      fork: pulled ? 'diverted →' : 'main line →',
+function startIntro() {
+  state = S.INTRO;
+  say("In the kingdom of ETHICA, where the trains run on time and the tracks run on people...", () => {
+    say("You are a CONCERNED CITIZEN, standing beside a lever.", () => {
+      say("Your journey begins now.", () => {
+        startNextEncounter();
+      });
     });
-  }
-
-  receiptLines.push({ label: '', item: '---', price: '', fork: '' });
-  receiptLines.push({
-    label: 'TOTAL',
-    item: `${pulls} pulls, ${nopulls} holds`,
-    price: total.toFixed(2),
-    fork: '',
-    isTotal: true,
   });
-  receiptLines.push({
-    label: '',
-    item: pick(RECEIPT_FOOTERS[checkoutKind]),
-    price: '',
-    fork: '',
-    isFooter: true,
+}
+
+function startNextEncounter() {
+  if (encounterIdx >= ENCOUNTERS.length) {
+    startFinalBoss();
+    return;
+  }
+  currentEncounter = ENCOUNTERS[encounterIdx];
+  enemyHp = currentEncounter.enemyHP;
+  enemyMaxHp = currentEncounter.enemyHP;
+  state = S.BATTLE;
+  battleAnim = 0;
+  SFX.encounter();
+  flash = 0.5;
+  say(`A wild ${currentEncounter.enemy} appears!`, () => {
+    say(currentEncounter.intro, () => {
+      showBattleMenu();
+    });
+  });
+}
+
+function showBattleMenu() {
+  const items = [
+    { label: 'PULL LEVER', value: 'pull' },
+    { label: "DON'T PULL", value: 'wait' },
+    { label: 'CONSIDER', value: 'consider' },
+    { label: 'FLEE', value: 'flee' },
+  ];
+  showMenu(items, (value) => {
+    if (value === 'pull') doPull();
+    else if (value === 'wait') doWait();
+    else if (value === 'consider') doConsider();
+    else if (value === 'flee') doFlee();
+  });
+}
+
+function doPull() {
+  state = S.RESULT;
+  battleAnim = 1;
+  player.pulls++;
+  player.alignment += currentEncounter.pullAlign;
+  SFX.hit();
+  shake = 10;
+  say(currentEncounter.pullText, () => {
+    const exp = currentEncounter.pullEXP;
+    say(`You gained ${exp} EXP!`, () => {
+      gainEXP(exp);
+    });
+  });
+}
+
+function doWait() {
+  state = S.RESULT;
+  battleAnim = 1;
+  player.waits++;
+  player.alignment += currentEncounter.waitAlign;
+  SFX.hit();
+  shake = 6;
+  say(currentEncounter.waitText, () => {
+    const exp = currentEncounter.waitEXP;
+    say(`You gained ${exp} EXP!`, () => {
+      gainEXP(exp);
+    });
+  });
+}
+
+function doConsider() {
+  if (player.mp < 5) {
+    SFX.cancel();
+    say("Not enough MP! You need 5 MP to CONSIDER.", () => {
+      showBattleMenu();
+    });
+    return;
+  }
+  player.mp -= 5;
+  SFX.confirm();
+  say(currentEncounter.considerText, () => {
+    say("You gained 2 EXP for thinking about it.", () => {
+      gainEXP(2);
+    });
+  });
+}
+
+function doFlee() {
+  SFX.cancel();
+  const msgs = [
+    "You try to flee! But ethics blocks the way!",
+    "You can't escape the trolley problem. It's everywhere.",
+    "You attempt to flee! The trolley respects your hustle but remains.",
+    "You can't flee. You are the lever-puller. This is your purpose.",
+  ];
+  say(pick(msgs), () => {
+    showBattleMenu();
+  });
+}
+
+function gainEXP(amount) {
+  player.exp += amount;
+  if (player.exp >= player.expToNext) {
+    player.exp -= player.expToNext;
+    player.level++;
+    player.expToNext = Math.floor(player.expToNext * 1.5);
+    player.maxHp += 20;
+    player.hp = player.maxHp;
+    player.maxMp += 10;
+    player.mp = player.maxMp;
+    state = S.LEVELUP;
+    SFX.levelup();
+    flash = 0.8;
+    const title = LEVEL_TITLES[Math.min(player.level - 1, LEVEL_TITLES.length - 1)];
+    say(`LEVEL UP! You reached level ${player.level}!`, () => {
+      say(`You are now a ${title}!`, () => {
+        say(`HP restored! MP restored!`, () => {
+          encounterIdx++;
+          startNextEncounter();
+        });
+      });
+    });
+  } else {
+    encounterIdx++;
+    startNextEncounter();
+  }
+}
+
+function startFinalBoss() {
+  currentEncounter = FINAL_BOSS;
+  enemyHp = FINAL_BOSS.enemyHP;
+  enemyMaxHp = FINAL_BOSS.enemyHP;
+  state = S.BATTLE;
+  battleAnim = 0;
+  SFX.encounter();
+  flash = 1.0;
+  shake = 15;
+  say("The air grows thick with unresolved ethical tension...", () => {
+    say(FINAL_BOSS.intro, () => {
+      showFinalMenu();
+    });
+  });
+}
+
+function showFinalMenu() {
+  const items = [
+    { label: 'EMBRACE UTILITARIANISM', value: 'util' },
+    { label: 'EMBRACE DEONTOLOGY', value: 'deon' },
+    { label: 'REJECT THE PREMISE', value: 'reject' },
+  ];
+  showMenu(items, (value) => {
+    state = S.ENDING;
+    if (value === 'util') {
+      player.alignment = Math.max(player.alignment, 10);
+      say("You embrace utilitarianism! The greatest good for the greatest number!", () => showEnding());
+    } else if (value === 'deon') {
+      player.alignment = Math.min(player.alignment, -10);
+      say("You embrace deontology! Duty above consequence! Rules above results!", () => showEnding());
+    } else {
+      say("You reject the premise! There is no lever! There never was!", () => showEnding());
+    }
+  });
+}
+
+function showEnding() {
+  let title, desc;
+  if (player.alignment > 15) {
+    title = "THE UTILITARIAN";
+    desc = "You pulled more than you waited. The many were saved. The few were... a rounding error. You sleep fine.";
+  } else if (player.alignment < -15) {
+    title = "THE DEONTOLOGIST";
+    desc = "You waited more than you pulled. Your hands are clean. Your conscience is a separate matter.";
+  } else if (Math.abs(player.alignment) <= 15 && player.pulls + player.waits > 0) {
+    title = "THE CONFUSED";
+    desc = "You pulled and waited in equal measure. Philosophy weeps. The trolley respects your commitment to the bit.";
+  } else {
+    title = "THE LEVER-PULLER";
+    desc = "You faced every dilemma. You made every choice. The trolley problem has no answer, but you showed up.";
+  }
+  say(title + "!", () => {
+    say(desc, () => {
+      say(`Final stats: ${player.pulls} pulls, ${player.waits} waits. Level ${player.level}.`, () => {
+        say("THE END. Press ENTER to return to title.", () => {
+          // Wait for input to return to title
+        });
+      });
+    });
   });
 }
 
 // ---------- Update ----------
 function update(dt) {
   time += dt;
-  if (paused) return;
-
   shake = Math.max(0, shake - dt * 30);
   flash = Math.max(0, flash - dt * 3);
-
-  updateParticles(dt);
-
-  if (state === STATE.MENU) return;
-
-  if (state === STATE.SCENARIO) {
-    sceneT += dt;
-    if (holdSide !== 0) holdT += dt;
-    // Trolley approaches on the main track
-    trolleyV = lerp(trolleyV, 200, dt * 3);
-    trolleyX += trolleyV * dt;
-    const stopX = W * 0.35;
-    if (trolleyX > stopX) trolleyX = stopX;
-    trolleyY = lerp(trolleyY, trolleyTargetY, dt * 6);
-  }
-
-  if (state === STATE.OUTCOME) {
-    outcomeT += dt;
-    trolleyV = lerp(trolleyV, 500, dt * 3);
-    trolleyX += trolleyV * dt;
-    trolleyY = lerp(trolleyY, trolleyTargetY, dt * 4);
-
-    // Spawn impact particles when trolley reaches the people
-    if (outcomeT > 0.7 && outcomeT - dt <= 0.7) {
-      const impactX = W * 0.72;
-      const impactY = outcomePulled ? trackSideY() : trackMainY();
-      for (let i = 0; i < 30; i++) {
-        particles.push({
-          x: impactX + rand(-20, 20), y: impactY - 10,
-          vx: rand(-200, 200), vy: rand(-400, -100),
-          life: rand(0.5, 1.2), max: 1.2,
-          size: rand(2, 6),
-          color: pick(['#ff4444', '#ffaa00', '#ffffff', '#888888']),
-        });
-      }
-      shake = 20;
-      beep(80, 0.5, 'sawtooth', 0.15, 0.3);
-    }
-
-    if (outcomeT > 2.5) nextScenario();
-  }
-
-  if (state === STATE.RECEIPT) {
-    receiptT += dt;
-    if (receiptT > 3.5) {
-      state = STATE.CHECKOUT;
-      checkoutT = 0;
-    }
-  }
-
-  if (state === STATE.CHECKOUT) {
-    checkoutT += dt;
-  }
+  enemyShake = Math.max(0, enemyShake - dt * 20);
+  updateText(dt);
 }
 
-function updateParticles(dt) {
-  for (const p of particles) {
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    p.vy += 600 * dt;
-    p.life -= dt;
-  }
-  particles = particles.filter(p => p.life > 0);
-}
-
-// ---------- Drawing helpers ----------
-function drawTrack(y, label, count, highlight, labelAbove) {
-  const x0 = trackLeft();
-  const x1 = trackRight();
-  const w = x1 - x0;
-  ctx.save();
-  // Track bed
-  ctx.fillStyle = '#2a2a30';
-  ctx.fillRect(x0, y, w, 8);
-  // Rails
-  ctx.fillStyle = '#555';
-  ctx.fillRect(x0, y + 1, w, 2);
-  ctx.fillRect(x0, y + 5, w, 2);
-  // Ties
-  ctx.fillStyle = '#3a2a1a';
-  for (let tx = x0; tx < x1; tx += 20) {
-    ctx.fillRect(tx, y, 4, 8);
-  }
-  // Label
-  if (label) {
-    ctx.fillStyle = highlight ? '#ffdd44' : '#888';
-    ctx.font = `${Math.min(14, W * 0.02)}px monospace`;
-    ctx.textAlign = 'left';
-    ctx.fillText(label, x0 + 8, labelAbove ? y - 8 : y + 24);
-  }
-  // People on the right portion of the track
-  if (count > 0) {
-    const peopleX = W * 0.62;
-    for (let i = 0; i < Math.min(count, 6); i++) {
-      drawPerson(peopleX + i * 28, y - 2, highlight);
-    }
-    if (count > 6) {
-      ctx.fillStyle = highlight ? '#ffdd44' : '#888';
-      ctx.font = `bold ${Math.min(12, W * 0.018)}px monospace`;
-      ctx.textAlign = 'center';
-      ctx.fillText(`+${count - 6}`, peopleX + 6 * 28, y - 20);
-    }
-  }
-  ctx.restore();
-}
-
-function drawPerson(x, y, highlight) {
-  ctx.save();
-  ctx.strokeStyle = highlight ? '#ffdd44' : '#ccc';
-  ctx.fillStyle = highlight ? '#ffdd44' : '#ccc';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(x, y - 14, 4, 0, TAU);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(x, y - 10);
-  ctx.lineTo(x, y - 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(x - 5, y - 7);
-  ctx.lineTo(x + 5, y - 7);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(x, y - 2);
-  ctx.lineTo(x - 4, y + 4);
-  ctx.moveTo(x, y - 2);
-  ctx.lineTo(x + 4, y + 4);
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawTrolley(x, y) {
-  ctx.save();
-  ctx.translate(x, y);
-  // Body
-  ctx.fillStyle = '#cc3333';
-  ctx.fillRect(-40, -30, 80, 30);
-  ctx.fillStyle = '#aa2222';
-  ctx.fillRect(-40, -30, 80, 6);
-  // Windows
-  ctx.fillStyle = '#88ccff';
-  for (let i = 0; i < 4; i++) {
-    ctx.fillRect(-32 + i * 18, -24, 12, 10);
-  }
-  // Wheels
-  ctx.fillStyle = '#222';
-  ctx.beginPath(); ctx.arc(-25, 2, 8, 0, TAU); ctx.fill();
-  ctx.beginPath(); ctx.arc(25, 2, 8, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#444';
-  ctx.beginPath(); ctx.arc(-25, 2, 4, 0, TAU); ctx.fill();
-  ctx.beginPath(); ctx.arc(25, 2, 4, 0, TAU); ctx.fill();
-  // Headlight
-  ctx.fillStyle = '#ffffaa';
-  ctx.beginPath(); ctx.arc(42, -15, 5, 0, TAU); ctx.fill();
-  // Light beam
-  const grad = ctx.createLinearGradient(45, -15, 120, -15);
-  grad.addColorStop(0, 'rgba(255,255,170,0.4)');
-  grad.addColorStop(1, 'transparent');
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.moveTo(45, -20); ctx.lineTo(120, -35); ctx.lineTo(120, 5); ctx.lineTo(45, -10);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawLever(x, y, pulled) {
-  ctx.save();
-  ctx.translate(x, y);
-  // Base platform between tracks
-  ctx.fillStyle = '#333';
-  ctx.fillRect(-20, -4, 40, 8);
-  // Lever arm pivots from center
-  ctx.strokeStyle = pulled ? '#ff4444' : '#888';
-  ctx.lineWidth = 5;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  if (pulled) {
-    ctx.lineTo(20, 25); // pushed down toward side track
-  } else {
-    ctx.lineTo(20, -25); // up toward main track
-  }
-  ctx.stroke();
-  // Knob
-  ctx.fillStyle = pulled ? '#ff4444' : '#cc3333';
-  ctx.beginPath();
-  ctx.arc(pulled ? 20 : 20, pulled ? 25 : -25, 8, 0, TAU);
-  ctx.fill();
-  // Label
-  ctx.fillStyle = '#666';
-  ctx.font = `${Math.min(10, W * 0.015)}px monospace`;
-  ctx.textAlign = 'center';
-  ctx.fillText('LEVER', 0, 40);
-  ctx.restore();
-}
-
-function drawParticles() {
-  for (const p of particles) {
-    const a = clamp(p.life / p.max, 0, 1);
-    ctx.save();
-    ctx.globalAlpha = a;
-    ctx.fillStyle = p.color;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.size * a, 0, TAU);
-    ctx.fill();
-    ctx.restore();
-  }
-}
-
-// ---------- Render ----------
+// ---------- Drawing ----------
 function render() {
   const sx = shake > 0 ? rand(-shake, shake) : 0;
   const sy = shake > 0 ? rand(-shake, shake) : 0;
@@ -570,377 +602,288 @@ function render() {
   ctx.save();
   ctx.translate(sx, sy);
 
-  // Background
-  ctx.fillStyle = '#0a0a0e';
+  ctx.fillStyle = '#000';
   ctx.fillRect(-20, -20, W + 40, H + 40);
 
-  if (state === STATE.MENU) {
-    drawMenu();
-  } else if (state === STATE.SCENARIO) {
-    drawScenario();
-  } else if (state === STATE.OUTCOME) {
-    drawOutcome();
-  } else if (state === STATE.RECEIPT) {
-    drawReceipt();
-  } else if (state === STATE.CHECKOUT) {
-    drawCheckout();
-  }
+  if (state === S.TITLE) drawTitle();
+  else if (state === S.ENDING) drawEndingBg();
+  else drawBattle();
 
-  drawParticles();
+  ctx.restore();
 
   // Flash
   if (flash > 0) {
-    ctx.fillStyle = `rgba(255, 255, 255, ${flash * 0.3})`;
-    ctx.fillRect(-20, -20, W + 40, H + 40);
-  }
-
-  ctx.restore();
-
-  // Pause overlay
-  if (paused) {
-    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    ctx.fillStyle = `rgba(255,255,255,${flash * 0.4})`;
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = '#fff';
-    ctx.font = `bold ${Math.min(36, W * 0.06)}px monospace`;
-    ctx.textAlign = 'center';
-    ctx.fillText('PAUSED', W / 2, H / 2 - 20);
-    ctx.font = `${Math.min(16, W * 0.025)}px monospace`;
-    ctx.fillStyle = '#888';
-    ctx.fillText('press P or tap to resume', W / 2, H / 2 + 20);
-    ctx.fillText('M to mute/unmute', W / 2, H / 2 + 44);
   }
 
   // Mute indicator
-  if (muted && state !== STATE.MENU) {
+  if (muted) {
     ctx.fillStyle = '#666';
-    ctx.font = `${Math.min(14, W * 0.02)}px monospace`;
+    ctx.font = '12px monospace';
     ctx.textAlign = 'right';
-    ctx.fillText('MUTED', W - 16, H - 16);
+    ctx.fillText('MUTED (M)', W - 12, H - 12);
   }
+}
+
+function drawTitle() {
+  ctx.save();
+  ctx.textAlign = 'center';
+
+  // Starfield
+  for (let i = 0; i < 50; i++) {
+    const sx = (i * 137.5) % W;
+    const sy = (i * 89.3) % H;
+    const tw = Math.sin(time * 2 + i) * 0.5 + 0.5;
+    ctx.fillStyle = `rgba(255,255,255,${tw * 0.6})`;
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+
+  const titleY = H * 0.3;
+  ctx.font = `bold ${Math.min(56, W * 0.09)}px monospace`;
+  ctx.fillStyle = '#ff4444';
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 4;
+  ctx.strokeText('TROLLEY', W / 2, titleY);
+  ctx.fillText('TROLLEY', W / 2, titleY);
+  ctx.strokeText('QUEST', W / 2, titleY + Math.min(56, W * 0.09) + 8);
+  ctx.fillText('QUEST', W / 2, titleY + Math.min(56, W * 0.09) + 8);
+
+  ctx.font = `${Math.min(16, W * 0.025)}px monospace`;
+  ctx.fillStyle = '#888';
+  ctx.fillText('a turn-based JRPG of ethical dilemmas', W / 2, titleY + Math.min(120, W * 0.19) + 20);
+
+  // Decorative trolley
+  drawPixelTrolley(W / 2 - 30, H * 0.58, 1.5);
+
+  const blink = 0.5 + Math.sin(time * 4) * 0.5;
+  ctx.globalAlpha = blink;
+  ctx.font = `bold ${Math.min(20, W * 0.03)}px monospace`;
+  ctx.fillStyle = '#ffdd44';
+  ctx.fillText('PRESS ENTER', W / 2, H * 0.8);
+  ctx.globalAlpha = 1;
+
+  ctx.font = `${Math.min(12, W * 0.018)}px monospace`;
+  ctx.fillStyle = '#555';
+  ctx.fillText('Arrows + Enter  ·  or tap  ·  M = mute', W / 2, H * 0.92);
+
+  ctx.restore();
+}
+
+function drawBattle() {
+  // --- Enemy area (top half) ---
+  const enemyY = H * 0.28;
+
+  // Enemy HP bar
+  if (currentEncounter && state !== S.INTRO) {
+    const barW = Math.min(W * 0.6, 400);
+    const barX = (W - barW) / 2;
+    const barY = H * 0.08;
+    ctx.fillStyle = '#222';
+    ctx.fillRect(barX, barY, barW, 16);
+    ctx.fillStyle = enemyHp / enemyMaxHp > 0.3 ? '#44cc44' : '#cc4444';
+    ctx.fillRect(barX, barY, barW * (enemyHp / enemyMaxHp), 16);
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(barX, barY, barW, 16);
+    ctx.fillStyle = '#fff';
+    ctx.font = `${Math.min(14, W * 0.02)}px monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText(currentEncounter.enemy, W / 2, barY - 6);
+  }
+
+  // Draw enemy (trolley)
+  if (currentEncounter && state !== S.INTRO) {
+    const ex = W / 2 + (enemyShake > 0 ? rand(-enemyShake, enemyShake) : 0);
+    const ey = enemyY + (battleAnim === 1 ? Math.sin(time * 20) * 4 : 0);
+    drawPixelTrolley(ex - 40, ey, 2.0);
+
+    // Enemy "attack" animation - trolley lunges
+    if (battleAnim === 1) {
+      ctx.save();
+      ctx.globalAlpha = 0.3;
+      ctx.fillStyle = '#ff4444';
+      ctx.fillRect(0, enemyY + 40, W, 4);
+      ctx.restore();
+    }
+  }
+
+  // --- Player stats box (top-left) ---
+  if (state !== S.INTRO && state !== S.TITLE) {
+    drawStatsBox(12, 12);
+  }
+
+  // --- Text box (bottom) ---
+  drawTextBox();
+
+  // --- Command menu (bottom-right, above text box) ---
+  if (menuActive) {
+    drawMenu();
+  }
+}
+
+function drawStatsBox(x, y) {
+  const boxW = Math.min(W * 0.4, 200);
+  const boxH = 90;
+  ctx.fillStyle = 'rgba(0,0,0,0.8)';
+  ctx.fillRect(x, y, boxW, boxH);
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x, y, boxW, boxH);
+
+  ctx.fillStyle = '#fff';
+  ctx.font = `${Math.min(13, W * 0.02)}px monospace`;
+  ctx.textAlign = 'left';
+  ctx.fillText(`LV ${player.level}  ${LEVEL_TITLES[Math.min(player.level - 1, LEVEL_TITLES.length - 1)]}`, x + 8, y + 20);
+
+  // HP bar
+  ctx.fillText('HP', x + 8, y + 40);
+  ctx.fillStyle = '#222';
+  ctx.fillRect(x + 32, y + 32, boxW - 80, 10);
+  ctx.fillStyle = player.hp / player.maxHp > 0.3 ? '#44cc44' : '#cc4444';
+  ctx.fillRect(x + 32, y + 32, (boxW - 80) * (player.hp / player.maxHp), 10);
+  ctx.fillStyle = '#fff';
+  ctx.fillText(`${player.hp}/${player.maxHp}`, x + boxW - 44, y + 40);
+
+  // MP bar
+  ctx.fillText('MP', x + 8, y + 60);
+  ctx.fillStyle = '#222';
+  ctx.fillRect(x + 32, y + 52, boxW - 80, 10);
+  ctx.fillStyle = '#4444cc';
+  ctx.fillRect(x + 32, y + 52, (boxW - 80) * (player.mp / player.maxMp), 10);
+  ctx.fillStyle = '#fff';
+  ctx.fillText(`${player.mp}/${player.maxMp}`, x + boxW - 44, y + 60);
+
+  // EXP bar
+  ctx.fillText('EXP', x + 8, y + 80);
+  ctx.fillStyle = '#222';
+  ctx.fillRect(x + 36, y + 72, boxW - 44, 6);
+  ctx.fillStyle = '#ccaa44';
+  ctx.fillRect(x + 36, y + 72, (boxW - 44) * (player.exp / player.expToNext), 6);
+}
+
+function getTextBox() {
+  const boxH = Math.min(H * 0.22, 160);
+  return { x: 12, y: H - boxH - 12, w: W - 24, h: boxH };
+}
+
+function drawTextBox() {
+  const box = getTextBox();
+  ctx.fillStyle = 'rgba(0,0,0,0.92)';
+  ctx.fillRect(box.x, box.y, box.w, box.h);
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(box.x, box.y, box.w, box.h);
+  // Inner border
+  ctx.strokeStyle = '#444';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(box.x + 4, box.y + 4, box.w - 8, box.h - 8);
+
+  if (displayedText) {
+    ctx.fillStyle = '#fff';
+    ctx.font = `${Math.min(16, W * 0.024)}px monospace`;
+    ctx.textAlign = 'left';
+    wrapText(displayedText, box.x + 16, box.y + 28, box.w - 32, 24);
+  }
+
+  // Continue indicator
+  if (textDone && !menuActive) {
+    const blink = 0.5 + Math.sin(time * 6) * 0.5;
+    ctx.globalAlpha = blink;
+    ctx.fillStyle = '#ffdd44';
+    ctx.beginPath();
+    ctx.moveTo(box.x + box.w - 24, box.y + box.h - 20);
+    ctx.lineTo(box.x + box.w - 16, box.y + box.h - 20);
+    ctx.lineTo(box.x + box.w - 20, box.y + box.h - 12);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function getMenuBox() {
+  const textBox = getTextBox();
+  const boxW = Math.min(W * 0.45, 260);
+  const boxH = menuItems.length * 32 + 20;
+  return {
+    x: W - boxW - 24,
+    y: textBox.y - boxH - 8,
+    w: boxW,
+    h: boxH,
+  };
 }
 
 function drawMenu() {
-  ctx.save();
-  ctx.textAlign = 'center';
+  const box = getMenuBox();
+  ctx.fillStyle = 'rgba(0,0,0,0.92)';
+  ctx.fillRect(box.x, box.y, box.w, box.h);
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(box.x, box.y, box.w, box.h);
 
-  // Title
-  ctx.font = `bold ${Math.min(52, W * 0.08)}px Georgia, serif`;
+  ctx.font = `${Math.min(16, W * 0.024)}px monospace`;
+  ctx.textAlign = 'left';
+  for (let i = 0; i < menuItems.length; i++) {
+    const itemY = box.y + 12 + i * 32;
+    if (i === menuIndex) {
+      ctx.fillStyle = '#ffdd44';
+      ctx.fillText('▶', box.x + 8, itemY + 20);
+      ctx.fillStyle = '#ffdd44';
+    } else {
+      ctx.fillStyle = '#ccc';
+    }
+    ctx.fillText(menuItems[i].label, box.x + 28, itemY + 20);
+  }
+}
+
+function drawEndingBg() {
+  // Starfield like title
+  for (let i = 0; i < 50; i++) {
+    const sx = (i * 137.5) % W;
+    const sy = (i * 89.3) % H;
+    const tw = Math.sin(time * 2 + i) * 0.5 + 0.5;
+    ctx.fillStyle = `rgba(255,255,255,${tw * 0.4})`;
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+  drawTextBox();
+}
+
+function drawPixelTrolley(x, y, scale) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  // Body (pixel art style)
   ctx.fillStyle = '#cc3333';
-  ctx.strokeStyle = '#000';
-  ctx.lineWidth = 3;
-  ctx.strokeText('TROLLEY', W / 2, H * 0.22);
-  ctx.fillText('TROLLEY', W / 2, H * 0.22);
-  ctx.strokeText('PROBLEM', W / 2, H * 0.22 + Math.min(52, W * 0.08) + 8);
-  ctx.fillText('PROBLEM', W / 2, H * 0.22 + Math.min(52, W * 0.08) + 8);
+  ctx.fillRect(0, 0, 60, 24);
+  ctx.fillStyle = '#aa2222';
+  ctx.fillRect(0, 0, 60, 4);
 
-  // Subtitle
-  ctx.font = `${Math.min(16, W * 0.025)}px monospace`;
-  ctx.fillStyle = '#888';
-  ctx.fillText('a game of ethical dilemmas', W / 2, H * 0.22 + Math.min(104, W * 0.16) + 20);
-
-  // Decorative trolley on a short track
-  const ty = H * 0.52;
-  ctx.fillStyle = '#2a2a30';
-  ctx.fillRect(W * 0.2, ty, W * 0.6, 6);
-  ctx.fillStyle = '#555';
-  ctx.fillRect(W * 0.2, ty + 1, W * 0.6, 2);
-  drawTrolley(W * 0.35, ty - 2);
-
-  // Instructions
-  ctx.font = `${Math.min(15, W * 0.022)}px monospace`;
-  ctx.fillStyle = '#ccc';
-  const iy = H * 0.68;
-  ctx.fillText('HOLD LEFT = don\'t pull the lever', W / 2, iy);
-  ctx.fillText('HOLD RIGHT = pull the lever', W / 2, iy + 26);
-  ctx.fillText('RELEASE to commit your choice', W / 2, iy + 52);
-
-  // Start prompt
-  const blinkA = 0.5 + Math.sin(time * 4) * 0.5;
-  ctx.globalAlpha = blinkA;
-  ctx.font = `bold ${Math.min(20, W * 0.03)}px monospace`;
-  ctx.fillStyle = '#ffdd44';
-  ctx.fillText('TAP or PRESS SPACE', W / 2, H * 0.86);
-  ctx.globalAlpha = 1;
-
-  // Controls hint
-  ctx.font = `${Math.min(12, W * 0.018)}px monospace`;
-  ctx.fillStyle = '#555';
-  ctx.fillText('P = pause  ·  M = mute  ·  arrows/space = keyboard', W / 2, H * 0.94);
-
-  ctx.restore();
-}
-
-function drawScenario() {
-  const s = SCENARIOS[scenarioIdx];
-  const mainY = trackMainY();
-  const sideY = trackSideY();
-
-  ctx.save();
-
-  // Scenario counter
-  ctx.font = `${Math.min(14, W * 0.02)}px monospace`;
-  ctx.fillStyle = '#666';
-  ctx.textAlign = 'left';
-  ctx.fillText(`DILEMMA ${scenarioIdx + 1} / ${SCENARIOS.length}`, 20, 36);
-
-  // Scenario text (word-wrapped)
-  ctx.font = `${Math.min(17, W * 0.025)}px Georgia, serif`;
-  ctx.fillStyle = '#ddd';
-  ctx.textAlign = 'center';
-  wrapText(s.text, W / 2, H * 0.12, W * 0.85, 26);
-
-  // Main track (upper)
-  drawTrack(mainY, s.mainLabel, s.main, holdSide < 0, true);
-
-  // Side track (lower)
-  drawTrack(sideY, s.sideLabel, s.side, holdSide > 0, false);
-
-  // Lever between tracks on the left
-  drawLever(leverX(), leverY(), holdSide > 0);
-
-  // Trolley on whatever track it's currently on
-  drawTrolley(trolleyX, trolleyY - 4);
-
-  // Choice zones at the bottom
-  const zoneY = H * 0.80;
-  const zoneH = H * 0.14;
-
-  // Left zone (don't pull)
-  ctx.fillStyle = holdSide < 0 ? 'rgba(255, 200, 0, 0.2)' : 'rgba(255, 255, 255, 0.05)';
-  ctx.fillRect(0, zoneY, W * 0.5, zoneH);
-  ctx.strokeStyle = holdSide < 0 ? '#ffcc00' : '#333';
-  ctx.lineWidth = holdSide < 0 ? 3 : 1;
-  ctx.strokeRect(0, zoneY, W * 0.5, zoneH);
-  ctx.fillStyle = holdSide < 0 ? '#ffcc00' : '#666';
-  ctx.font = `bold ${Math.min(20, W * 0.03)}px monospace`;
-  ctx.textAlign = 'center';
-  ctx.fillText('DON\'T PULL', W * 0.25, zoneY + zoneH / 2 + 7);
-  ctx.font = `${Math.min(12, W * 0.018)}px monospace`;
-  ctx.fillText('(main track)', W * 0.25, zoneY + zoneH / 2 + 28);
-
-  // Right zone (pull)
-  ctx.fillStyle = holdSide > 0 ? 'rgba(255, 60, 60, 0.2)' : 'rgba(255, 255, 255, 0.05)';
-  ctx.fillRect(W * 0.5, zoneY, W * 0.5, zoneH);
-  ctx.strokeStyle = holdSide > 0 ? '#ff4444' : '#333';
-  ctx.lineWidth = holdSide > 0 ? 3 : 1;
-  ctx.strokeRect(W * 0.5, zoneY, W * 0.5, zoneH);
-  ctx.fillStyle = holdSide > 0 ? '#ff4444' : '#666';
-  ctx.font = `bold ${Math.min(20, W * 0.03)}px monospace`;
-  ctx.fillText('PULL', W * 0.75, zoneY + zoneH / 2 + 7);
-  ctx.font = `${Math.min(12, W * 0.018)}px monospace`;
-  ctx.fillText('(side track)', W * 0.75, zoneY + zoneH / 2 + 28);
-
-  // Hold progress bar
-  if (holdSide !== 0 && holdT > 0) {
-    const progress = clamp(holdT / 0.3, 0, 1);
-    const barW = W * 0.4;
-    const barX = holdSide < 0 ? W * 0.05 : W * 0.55;
-    const barY = zoneY + zoneH + 8;
-    ctx.fillStyle = '#222';
-    ctx.fillRect(barX, barY, barW, 6);
-    ctx.fillStyle = holdSide < 0 ? '#ffcc00' : '#ff4444';
-    ctx.fillRect(barX, barY, barW * progress, 6);
-    if (progress >= 1) {
-      ctx.fillStyle = '#fff';
-      ctx.font = `${Math.min(12, W * 0.018)}px monospace`;
-      ctx.textAlign = 'center';
-      ctx.fillText('RELEASE!', holdSide < 0 ? W * 0.25 : W * 0.75, barY + 22);
-    }
+  // Windows
+  ctx.fillStyle = '#88ccff';
+  for (let i = 0; i < 3; i++) {
+    ctx.fillRect(8 + i * 16, 6, 10, 8);
   }
 
-  ctx.restore();
-}
-
-function drawOutcome() {
-  const s = SCENARIOS[scenarioIdx];
-  const mainY = trackMainY();
-  const sideY = trackSideY();
-
-  ctx.save();
-
-  // Scenario text (dimmed)
-  ctx.font = `${Math.min(15, W * 0.022)}px Georgia, serif`;
-  ctx.fillStyle = '#666';
-  ctx.textAlign = 'center';
-  wrapText(s.text, W / 2, H * 0.10, W * 0.85, 22);
-
-  // Draw both tracks
-  drawTrack(mainY, s.mainLabel, s.main, !outcomePulled, true);
-  drawTrack(sideY, s.sideLabel, s.side, outcomePulled, false);
-
-  // Lever shows final position
-  drawLever(leverX(), leverY(), outcomePulled);
-
-  // Trolley at its current position
-  drawTrolley(trolleyX, trolleyY - 4);
-
-  // Outcome text
-  if (outcomeT > 0.7) {
-    const a = clamp((outcomeT - 0.7) * 2, 0, 1);
-    ctx.globalAlpha = a;
-    ctx.font = `bold ${Math.min(28, W * 0.045)}px Georgia, serif`;
-    ctx.textAlign = 'center';
-    if (outcomePulled) {
-      ctx.fillStyle = '#ff4444';
-      ctx.fillText('YOU PULLED', W / 2, H * 0.30);
-      ctx.font = `${Math.min(16, W * 0.025)}px monospace`;
-      ctx.fillStyle = '#ccc';
-      ctx.fillText(`trolley diverted to side track`, W / 2, H * 0.30 + 30);
-      ctx.fillText(`${s.sideLabel} vs ${s.mainLabel}`, W / 2, H * 0.30 + 54);
-    } else {
-      ctx.fillStyle = '#ffcc00';
-      ctx.fillText('YOU DIDN\'T PULL', W / 2, H * 0.30);
-      ctx.font = `${Math.min(16, W * 0.025)}px monospace`;
-      ctx.fillStyle = '#ccc';
-      ctx.fillText(`trolley stayed on main track`, W / 2, H * 0.30 + 30);
-      ctx.fillText(`${s.mainLabel} vs ${s.sideLabel}`, W / 2, H * 0.30 + 54);
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  ctx.restore();
-}
-
-function drawReceipt() {
-  ctx.save();
-
-  const receiptW = Math.min(W * 0.9, 400);
-  const receiptX = (W - receiptW) / 2;
-  const lineH = Math.min(28, H * 0.035);
-  const headerH = 80;
-  const receiptH = headerH + receiptLines.length * lineH + 40;
-  const receiptY = Math.max(20, (H - receiptH) / 2);
-
-  // Paper
-  ctx.fillStyle = '#f5f0e6';
-  ctx.fillRect(receiptX, receiptY, receiptW, receiptH);
-
-  // Zigzag bottom edge
-  ctx.fillStyle = '#0a0a0e';
-  const zigW = 12;
-  for (let zx = receiptX; zx < receiptX + receiptW; zx += zigW) {
-    ctx.beginPath();
-    ctx.moveTo(zx, receiptY + receiptH);
-    ctx.lineTo(zx + zigW / 2, receiptY + receiptH + 8);
-    ctx.lineTo(zx + zigW, receiptY + receiptH);
-    ctx.fill();
-  }
-
-  ctx.textAlign = 'left';
-
-  // Header
+  // Wheels
   ctx.fillStyle = '#222';
-  ctx.font = `bold ${Math.min(22, W * 0.035)}px monospace`;
-  ctx.textAlign = 'center';
-  ctx.fillText('MORAL RECEIPT', W / 2, receiptY + 30);
-  ctx.font = `${Math.min(12, W * 0.018)}px monospace`;
-  ctx.fillStyle = '#666';
-  ctx.fillText('=== ETHICS DEPT. ===', W / 2, receiptY + 50);
-  ctx.fillText(new Date().toLocaleDateString(), W / 2, receiptY + 68);
+  ctx.fillRect(8, 24, 12, 8);
+  ctx.fillRect(40, 24, 12, 8);
+  ctx.fillStyle = '#444';
+  ctx.fillRect(11, 26, 6, 4);
+  ctx.fillRect(43, 26, 6, 4);
 
-  // Lines (animated print)
-  const visibleLines = Math.floor((receiptT * 8));
-  ctx.textAlign = 'left';
-  for (let i = 0; i < Math.min(visibleLines, receiptLines.length); i++) {
-    const line = receiptLines[i];
-    const ly = receiptY + headerH + i * lineH;
+  // Headlight
+  ctx.fillStyle = '#ffffaa';
+  ctx.fillRect(58, 8, 4, 6);
 
-    if (line.isTotal) {
-      ctx.strokeStyle = '#999';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(receiptX + 16, ly - 8);
-      ctx.lineTo(receiptX + receiptW - 16, ly - 8);
-      ctx.stroke();
-    }
-
-    ctx.font = `${line.isTotal ? 'bold ' : ''}${Math.min(13, W * 0.02)}px monospace`;
-    ctx.fillStyle = line.isFooter ? '#666' : '#222';
-
-    if (line.isFooter) {
-      ctx.textAlign = 'center';
-      ctx.fillText(line.item, W / 2, ly + 4);
-      ctx.textAlign = 'left';
-    } else {
-      ctx.fillText(line.item, receiptX + 16, ly + 4);
-      if (line.fork) {
-        ctx.fillStyle = '#999';
-        ctx.font = `${Math.min(10, W * 0.015)}px monospace`;
-        ctx.fillText(line.fork, receiptX + 16, ly + 16);
-      }
-      if (line.price) {
-        ctx.textAlign = 'right';
-        ctx.fillStyle = '#222';
-        ctx.font = `${line.isTotal ? 'bold ' : ''}${Math.min(13, W * 0.02)}px monospace`;
-        ctx.fillText(line.price, receiptX + receiptW - 16, ly + 4);
-        ctx.textAlign = 'left';
-      }
-    }
-  }
-
-  // Print head
-  if (visibleLines < receiptLines.length) {
-    const py = receiptY + headerH + visibleLines * lineH;
-    ctx.fillStyle = '#333';
-    ctx.fillRect(receiptX + 8, py - 4, receiptW - 16, 4);
-  }
-
-  ctx.restore();
-}
-
-function drawCheckout() {
-  ctx.save();
-  ctx.textAlign = 'center';
-
-  const a = clamp(checkoutT * 2, 0, 1);
-  ctx.globalAlpha = a;
-
-  let title, subtitle, color;
-  if (checkoutKind === 'pull') {
-    title = 'THE UTILITARIAN';
-    subtitle = 'You pulled the lever more often than not.\nThe many outweigh the few.\nThe spreadsheet is balanced.';
-    color = '#ff4444';
-  } else if (checkoutKind === 'nopull') {
-    title = 'THE DEONTOLOGIST';
-    subtitle = 'You held back more often than not.\nYour hands are clean.\nYour conscience is not.';
-    color = '#ffcc00';
-  } else {
-    title = 'THE CONFUSED';
-    subtitle = 'You pulled and held in equal measure.\nPhilosophy weeps.\nThe trolley is also confused.';
-    color = '#aa88ff';
-  }
-
-  ctx.font = `bold ${Math.min(40, W * 0.07)}px Georgia, serif`;
-  ctx.fillStyle = color;
-  ctx.strokeStyle = '#000';
-  ctx.lineWidth = 3;
-  ctx.strokeText(title, W / 2, H * 0.3);
-  ctx.fillText(title, W / 2, H * 0.3);
-
-  ctx.font = `${Math.min(16, W * 0.025)}px monospace`;
-  ctx.fillStyle = '#ccc';
-  const lines = subtitle.split('\n');
-  for (let i = 0; i < lines.length; i++) {
-    ctx.fillText(lines[i], W / 2, H * 0.42 + i * 28);
-  }
-
-  // Stats
-  const pulls = choices.filter(c => c).length;
-  const nopulls = choices.length - pulls;
-  ctx.font = `${Math.min(14, W * 0.02)}px monospace`;
+  // Cowcatcher
   ctx.fillStyle = '#888';
-  ctx.fillText(`pulls: ${pulls}  ·  holds: ${nopulls}`, W / 2, H * 0.6);
+  ctx.beginPath();
+  ctx.moveTo(60, 20);
+  ctx.lineTo(70, 28);
+  ctx.lineTo(60, 28);
+  ctx.fill();
 
-  // Return prompt
-  if (checkoutT > 1.5) {
-    const blinkA = 0.5 + Math.sin(time * 4) * 0.5;
-    ctx.globalAlpha = blinkA;
-    ctx.font = `bold ${Math.min(18, W * 0.028)}px monospace`;
-    ctx.fillStyle = '#fff';
-    ctx.fillText('TAP TO RETURN', W / 2, H * 0.8);
-  }
-
-  ctx.globalAlpha = 1;
   ctx.restore();
 }
 
@@ -948,6 +891,7 @@ function wrapText(text, x, y, maxW, lineH) {
   const words = text.split(' ');
   let line = '';
   let ly = y;
+  ctx.textAlign = 'left';
   for (const word of words) {
     const test = line + word + ' ';
     if (ctx.measureText(test).width > maxW && line) {
@@ -958,7 +902,7 @@ function wrapText(text, x, y, maxW, lineH) {
       line = test;
     }
   }
-  ctx.fillText(line.trim(), x, ly);
+  if (line.trim()) ctx.fillText(line.trim(), x, ly);
 }
 
 // ---------- Main loop ----------
