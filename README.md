@@ -107,6 +107,12 @@ subdirectory with its own README:
   "YES!" and smashing through red tape. Mirror walls are solid in both modes.
   One HTML file. Open `sycophant/index.html`.
 
+- **[trolley-problem/](trolley-problem/)** — TROLLEY PROBLEM, a one-button
+  game of ethical dilemmas. Hold left to keep your hands clean, hold right to
+  pull the lever, release to commit. Seven increasingly absurd scenarios, an
+  itemized receipt of your moral choices, and a final verdict. One HTML file.
+  Open `trolley-problem/index.html`.
+
 ## Repository policy
 
 **All work in this repository happens directly on `main`.** No feature
