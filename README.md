@@ -107,11 +107,12 @@ subdirectory with its own README:
   "YES!" and smashing through red tape. Mirror walls are solid in both modes.
   One HTML file. Open `sycophant/index.html`.
 
-- **[trolley-problem/](trolley-problem/)** — TROLLEY PROBLEM, a one-button
-  game of ethical dilemmas. Hold left to keep your hands clean, hold right to
-  pull the lever, release to commit. Seven increasingly absurd scenarios, an
-  itemized receipt of your moral choices, and a final verdict. One HTML file.
-  Open `trolley-problem/index.html`.
+- **[trolley-problem/](trolley-problem/)** — TROLLEY QUEST, a turn-based JRPG
+  of ethical dilemmas. Wild TROLLEEs ambush you with moral choices. Command
+  menu, typewriter text, EXP and leveling, HP/MP stats. No real-time —
+  everything waits for you. Seven encounters, a final boss, and an ending
+  based on your cumulative choices. One HTML file. Open
+  `trolley-problem/index.html`.
 
 ## Repository policy
 

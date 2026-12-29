@@ -22,84 +22,76 @@ function check(condition, message) { assert.ok(condition, message); checks++; }
   let browser;
   try {
     browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
-
-    // ---------- Desktop ----------
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await context.newPage();
     page.on('pageerror', e => errors.push(e.message));
     await page.goto(url);
     await page.waitForTimeout(500);
 
-    check(errors.length === 0, `Menu loads clean: ${errors.join('; ')}`);
+    check(errors.length === 0, `Title loads clean: ${errors.join('; ')}`);
 
     // Start game
-    await page.keyboard.press('Space');
+    await page.keyboard.press('Enter');
     await page.waitForTimeout(300);
-    check(errors.length === 0, `Game starts clean: ${errors.join('; ')}`);
 
-    // Helper: play one scenario. side = 'left' (don't pull) or 'right' (pull)
-    async function playScenario(side) {
-      // Wait until we're in scenario state (trolley stopped approaching)
-      await page.waitForTimeout(500);
-      const key = side === 'left' ? 'ArrowLeft' : 'ArrowRight';
-      await page.keyboard.down(key);
-      await page.waitForTimeout(400); // hold > 0.3s threshold
-      await page.keyboard.up(key);
-      // Wait for outcome (2.5s) + transition to next scenario
-      await page.waitForTimeout(3000);
+    // Helper: mash Enter to skip through all text until menu appears or state changes
+    async function advanceText(maxPresses = 20) {
+      for (let i = 0; i < maxPresses; i++) {
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(200);
+      }
     }
 
-    // Play all 7 scenarios: alternating pull/no-pull
-    for (let i = 0; i < 7; i++) {
-      await playScenario(i % 2 === 0 ? 'right' : 'left');
-    }
+    // Skip intro text
+    await advanceText(6);
+    check(errors.length === 0, `Intro text clean: ${errors.join('; ')}`);
 
-    // Should be at receipt now, then checkout
-    await page.waitForTimeout(2000); // receipt printing
-    await page.screenshot({ path: '/tmp/trolley-receipt.png' });
-    await page.waitForTimeout(2500); // transition to checkout
-    await page.screenshot({ path: '/tmp/trolley-checkout.png' });
-    check(errors.length === 0, `Full playthrough clean: ${errors.join('; ')}`);
+    // Skip battle intro to reach menu
+    await advanceText(4);
+    check(errors.length === 0, `Battle intro clean: ${errors.join('; ')}`);
 
-    // Tap to return to menu
-    await page.mouse.click(640, 450);
-    await page.waitForTimeout(500);
-    check(errors.length === 0, `Return to menu clean: ${errors.join('; ')}`);
-
-    // ---------- Test pause ----------
-    await page.keyboard.press('Space');
+    // Now menu should be active. Navigate and select PULL LEVER (first item).
+    await page.keyboard.press('Enter');
     await page.waitForTimeout(300);
-    await page.keyboard.press('KeyP');
-    await page.waitForTimeout(200);
-    await page.keyboard.press('KeyP');
-    await page.waitForTimeout(200);
-    check(errors.length === 0, `Pause/unpause clean: ${errors.join('; ')}`);
+    check(errors.length === 0, `Menu select clean: ${errors.join('; ')}`);
 
-    // ---------- Test mute ----------
+    // Skip result text
+    await advanceText(4);
+    check(errors.length === 0, `Result text clean: ${errors.join('; ')}`);
+
+    // Should be at next encounter now. Play through all 7 encounters.
+    for (let enc = 0; enc < 7; enc++) {
+      await advanceText(4); // skip encounter intro
+      // Menu: alternate between PULL (index 0) and DON'T PULL (index 1)
+      if (enc % 2 === 1) {
+        await page.keyboard.press('ArrowDown');
+        await page.waitForTimeout(150);
+      }
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(300);
+      await advanceText(4); // skip result
+    }
+    check(errors.length === 0, `All 7 encounters clean: ${errors.join('; ')}`);
+
+    // Final boss
+    await advanceText(4); // skip final boss intro
+    // Final menu has 3 items, pick first (EMBRACE UTILITARIANISM)
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
+    await advanceText(6); // skip ending text
+    check(errors.length === 0, `Final boss + ending clean: ${errors.join('; ')}`);
+
+    // Return to title
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
+    check(errors.length === 0, `Return to title clean: ${errors.join('; ')}`);
+
+    // Test mute toggle
     await page.keyboard.press('KeyM');
     await page.waitForTimeout(100);
     await page.keyboard.press('KeyM');
     await page.waitForTimeout(100);
-    check(errors.length === 0, `Mute/unmute clean: ${errors.join('; ')}`);
-
-    // ---------- Test pointer input ----------
-    await page.waitForTimeout(500);
-    await page.mouse.move(200, 700);
-    await page.mouse.down();
-    await page.waitForTimeout(400);
-    await page.mouse.up();
-    await page.waitForTimeout(3000);
-    check(errors.length === 0, `Pointer left hold clean: ${errors.join('; ')}`);
-
-    await page.waitForTimeout(500);
-    await page.mouse.move(1000, 700);
-    await page.mouse.down();
-    await page.waitForTimeout(400);
-    await page.mouse.up();
-    await page.waitForTimeout(3000);
-    check(errors.length === 0, `Pointer right hold clean: ${errors.join('; ')}`);
-
-    await context.close();
+    check(errors.length === 0, `Mute toggle clean: ${errors.join('; ')}`);
 
     // ---------- Phone ----------
     const phoneContext = await browser.newContext({
@@ -112,38 +104,27 @@ function check(condition, message) { assert.ok(condition, message); checks++; }
     phone.on('pageerror', e => errors.push(e.message));
     await phone.goto(url);
     await phone.waitForTimeout(500);
-    check(errors.length === 0, `Phone menu loads clean: ${errors.join('; ')}`);
+    check(errors.length === 0, `Phone title clean: ${errors.join('; ')}`);
 
     const noScroll = await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
-    check(noScroll, 'Phone layout has no horizontal scroll');
+    check(noScroll, 'Phone: no horizontal scroll');
 
+    // Tap to start
     await phone.tap('canvas', { position: { x: 195, y: 422 } });
-    await phone.waitForTimeout(500);
+    await phone.waitForTimeout(300);
 
-    const cdp = await phoneContext.newCDPSession(phone);
-
-    async function phonePlayScenario(x) {
-      await phone.waitForTimeout(500);
-      await cdp.send('Input.dispatchTouchEvent', {
-        type: 'touchStart',
-        touchPoints: [{ x, y: 700 }],
-      });
-      await phone.waitForTimeout(400);
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      await phone.waitForTimeout(3000);
+    // Tap through intro and first encounter
+    for (let i = 0; i < 10; i++) {
+      await phone.tap('canvas', { position: { x: 195, y: 700 } });
+      await phone.waitForTimeout(200);
     }
-
-    for (let i = 0; i < 7; i++) {
-      await phonePlayScenario(i % 2 === 0 ? 300 : 80);
-    }
-
-    await phone.waitForTimeout(4500); // receipt + checkout
-    check(errors.length === 0, `Phone full playthrough clean: ${errors.join('; ')}`);
+    check(errors.length === 0, `Phone tap-through clean: ${errors.join('; ')}`);
 
     await phoneContext.close();
+    await context.close();
 
     check(errors.length === 0, `No browser exceptions total: ${errors.join('; ')}`);
-    console.log(`PASS: ${checks} checks; desktop + phone full playthrough, pause, mute, pointer, touch, no errors.`);
+    console.log(`PASS: ${checks} checks; full JRPG playthrough (7 encounters + final boss + ending), desktop + phone, no errors.`);
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));

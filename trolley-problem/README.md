@@ -1,20 +1,25 @@
-# TROLLEY PROBLEM
+# TROLLEY QUEST
 
-A one-button game of ethical dilemmas. You stand beside the lever. The trolley
-is coming. Everyone is tied to something.
+A turn-based JRPG of ethical dilemmas. No real-time, no pressure — everything
+waits for you. Read at your own pace.
 
-**Hold left** (or `←`) to keep your hands clean — the trolley stays on the main
-track. **Hold right** (or `→`) to pull the lever — the trolley diverts to the
-side track. **Release** to commit. Hold for a moment before releasing; the game
-needs to know you mean it.
+You are a CONCERNED CITIZEN in the kingdom of ETHICA. Wild TROLLEEs ambush you
+with moral dilemmas. Each encounter presents a scenario in a text box, then a
+command menu:
 
-Seven dilemmas, each worse than the last. Doctors, philanthropists, alternate
-timeline yous, puppies, a broken lever, a person who has been standing on both
-tracks for forty years, and finally no trolley at all.
+- **PULL LEVER** — divert the trolley. Gain utilitarian EXP.
+- **DON'T PULL** — keep your hands clean. Gain deontological EXP.
+- **CONSIDER** — spend 5 MP to contemplate philosophy. Gain 2 EXP.
+- **FLEE** — always fails. Ethics blocks the way.
 
-At the end you get an itemized **receipt** of your moral choices, with line
-items, fork references, and a total. Then a verdict: THE UTILITARIAN, THE
-DEONTOLOGIST, or THE CONFUSED, depending on your pattern.
+Gain EXP, level up through titles like UTILITARIAN INITIATE and DEONTOLOGICAL
+ADEPT, restore HP/MP, and face increasingly absurd dilemmas: doctor trolleys,
+mirror trolleys, puppy trolleys, a broken lever, an ouroboros trolley, and
+finally THE VOID.
 
-`P` pauses. `M` mutes. Works on phone, tablet, laptop. One HTML file, no
-dependencies. Open `index.html`.
+At the end, THE TROLLEY PROBLEM ITSELF appears as a final boss. Your cumulative
+choices determine your ending: THE UTILITARIAN, THE DEONTOLOGIST, THE CONFUSED,
+or THE LEVER-PULLER.
+
+**Controls:** Arrows + Enter (or WASD + Z), or tap/click. `M` mutes.
+One HTML file, no dependencies. Open `index.html`.
