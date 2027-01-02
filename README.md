@@ -107,6 +107,12 @@ subdirectory with its own README:
   "YES!" and smashing through red tape. Mirror walls are solid in both modes.
   One HTML file. Open `sycophant/index.html`.
 
+- **[minor-miners/](minor-miners/)** — MINOR MINERS, a turn-based colliery
+  management game set in early industrial England. You manage Little Hope
+  Colliery: assign the crew, set the door and the shift, watch the tubs, and
+  try to turn a profit. The first slice is four quarters in 1842. Open
+  `minor-miners/index.html`.
+
 - **[trolley-problem/](trolley-problem/)** — TROLLEY QUEST, a turn-based JRPG
   of ethical dilemmas. Wild TROLLEEs ambush you with moral choices. Command
   menu, typewriter text, EXP and leveling, HP/MP stats. No real-time —
