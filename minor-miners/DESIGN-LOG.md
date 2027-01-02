@@ -2,6 +2,14 @@
 
 Working notes for the playable build. The editable design document is the Google Doc shared with the project.
 
+## Clarity pass
+
+- The planning screen now states, in one sentence, whether the current plan fills the mill order.
+- A short coach line explains the opening problem and updates when Nell moves, the door is left open, wedged, or rehung.
+- Coal is shown as a chain: dug, hauled, sorted, mill wants. The limiting step is marked.
+- Buttons use plain jobs: open the door, sort coal, help haul. A tub is named as one load of coal.
+- The forecast leads with tubs sold, the order, and cash after costs.
+
 ## Slice 0.1
 
 - Four quarters in 1842 at Little Hope Colliery. No road-drawing yet.

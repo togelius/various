@@ -13,8 +13,8 @@
       oilPrice: 1,
       timberPrice: 2,
       post: [
-        "Harrow Mill writes that the last delivery was short by four lots, and that they have noticed.",
-        "Deputy's report: Nell Shaw, nine, is on the west door. The screens are one pair of hands short. The pump is wheezing, but it is wheezing in time.",
+        "Harrow Mill writes that the last delivery was short by four tubs, and that they have noticed.",
+        "Deputy's report, written this morning: Nell Shaw, nine, is on the west door. The screens are one pair of hands short. The pump is wheezing, but it is wheezing in time.",
         "The owners expect a working pit and a remittance. They do not ask how the air is."
       ]
     },
@@ -28,7 +28,7 @@
       oilPrice: 1,
       timberPrice: 2,
       post: [
-        "The mill will take eighteen lots this quarter, and has found a second supplier in case you cannot.",
+        "The mill will take eighteen tubs this quarter, and has found a second supplier in case you cannot.",
         "A note from the canal office: ice is not expected before November. This is not the same as a promise.",
         "Martha on the screens says the slack heap is taller than the chapel. She does not say this as praise."
       ]
@@ -45,7 +45,7 @@
       warning: "oil",
       post: [
         "Lamp oil is quoted at two pounds the cask for next quarter. The chandler blames the weather, as chandlers do.",
-        "Harrow Mill wants twenty lots. They enclose a copy of the spring complaint, in case you have forgotten it.",
+        "Harrow Mill wants twenty tubs. They enclose a copy of the spring complaint, in case you have forgotten it.",
         "Jack Pugh asks whether the east road will still have air in it after the door is seen to."
       ]
     },
@@ -222,7 +222,7 @@
     if (eastAir < 40) eastOut = Math.max(4, eastOut - 2);
     if (plan.rehang && state.door !== "selfClosing") {
       westOut = Math.max(0, westOut - 3);
-      notes.push("The road crew spends the quarter on the door. The west face is three lots lighter.");
+      notes.push("The road crew spends the quarter on the door. The west face is three tubs lighter.");
     }
     if (state.trust < 25 && state.trust > 0) {
       westOut = Math.round(westOut * 0.85);
@@ -289,12 +289,12 @@
     else if (saleable < q.order) bottleneck = "faces";
 
     var why = [];
-    if (door === "unattended") why.push("West tubs are waiting on an unattended door (" + westQueue + " lots left below).");
-    if (door === "wedged") why.push("East face is in poor air (" + eastAir + "). Jack Pugh and Will Pugh are named on the forecast.");
-    if (plan.nell !== "screens" && brought > screens) why.push("The screens can sort " + screens + " lots. " + brought + " lots are coming up.");
-    if (plan.nell === "screens") why.push("Nell on the screens raises sorting from 12 lots to 20.");
-    if (saleable >= q.order) why.push("The mill order of " + q.order + " lots can be filled. A filled order pays a £5 premium.");
-    else why.push("The mill order of " + q.order + " lots cannot be filled. Saleable coal: " + saleable + ".");
+    if (door === "unattended") why.push("Nobody is opening the west door, so " + westQueue + " tubs wait below.");
+    if (door === "wedged") why.push("The west door is wedged open. East air is " + eastAir + ", which is poor for Jack Pugh and Will Pugh.");
+    if (plan.nell !== "screens" && brought > screens) why.push("The screens can sort " + screens + " tubs. " + brought + " tubs are coming up, so some coal cannot be sold.");
+    if (plan.nell === "screens") why.push("With Nell sorting, the screens can handle 20 tubs instead of 12.");
+    if (saleable >= q.order) why.push("The mill wants " + q.order + " tubs. This plan can fill that order, and a filled order pays £5 extra.");
+    else why.push("The mill wants " + q.order + " tubs. This plan can sell only " + saleable + ".");
 
     return {
       quarter: q,

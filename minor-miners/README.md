@@ -10,7 +10,7 @@ Open `minor-miners/index.html` in a browser, or serve the folder and play on a p
 
 Four quarters in 1842. Two faces, one door, the mill order, the pump, and the Shaw family.
 
-Nell Shaw, nine, starts on the west door. Leave her there and the screens cannot fill the order. Move her to the screens and the west road backs up. Wedge the door and the queue clears, at the cost of the east road's air. Rehang the door so it shuts itself, and it costs money, timber, and a quarter of the crew's time.
+Nell Shaw, nine, starts on the west door. The planning screen says whether the current plan fills the mill order, and marks the step that is limiting the coal: digging, hauling, or sorting. Leave Nell on the door and the screens cannot fill the order. Move her to sorting and the west road backs up. Wedge the door and the queue clears, at the cost of the east road's air. Fit a door that shuts itself, and it costs money, timber, and some west output.
 
 Planning is reversible until you ring the bell. The forecast shows the numbers and the names.
 
